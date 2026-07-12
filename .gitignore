@@ -4,6 +4,7 @@ data.db-shm
 data.db-wal
 .env
 .env.local
+.env.vercel
 uploads/
 public/uploads/
 .DS_Store
