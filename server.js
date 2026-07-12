@@ -8,6 +8,7 @@ const { initializeDatabase, get, all, run } = require('./db');
 const { authenticate } = require('./middleware/auth');
 const { auditMiddleware } = require('./middleware/audit');
 const fs = require('fs');
+const crypto = require('crypto');
 const { calculateDistance } = require('./services/gpsService');
 
 const isVercel = !!process.env.VERCEL;
@@ -39,35 +40,32 @@ app.use('/api/', apiLimiter);
 app.use('/api/', auditMiddleware);
 
 app.use(express.static(path.join(__dirname, 'public')));
-app.use('/uploads', express.static(path.join(__dirname, 'public', 'uploads')));
+const uploadBase = isVercel ? '/tmp' : path.join(__dirname, 'public');
+app.use('/uploads', express.static(path.join(uploadBase, 'uploads')));
 
-// Create upload directories (local only)
-if (!isVercel) {
-  ['public/uploads/faces', 'public/uploads/attendance', 'public/uploads/proofs'].forEach(dir => {
-    const p = path.join(__dirname, dir);
-    if (!fs.existsSync(p)) fs.mkdirSync(p, { recursive: true });
-  });
+const uploadDirs = ['uploads/faces', 'uploads/attendance', 'uploads/proofs'];
+uploadDirs.forEach(dir => {
+  const p = path.join(uploadBase, dir);
+  if (!fs.existsSync(p)) fs.mkdirSync(p, { recursive: true });
+});
+
+function getWindowStart(ts) {
+  return Math.floor(ts / 15000) * 15000;
 }
 
-// Dynamic QR Token generation
-let currentToken = '';
-let previousToken = '';
-
-function generateNewToken() {
-  previousToken = currentToken;
-  currentToken = Math.random().toString(36).substring(2, 12).toUpperCase();
-  if (io) io.emit('token-update', { currentToken, previousToken });
+function generateToken(timestamp) {
+  return crypto.createHash('sha256').update(`sats-qr-${getWindowStart(timestamp)}`).digest('hex').substring(0, 8).toUpperCase();
 }
 
-generateNewToken();
-if (!isVercel) setInterval(generateNewToken, 10000);
+app.get('/api/token', (req, res) => {
+  const now = Date.now();
+  res.json({ currentToken: generateToken(now), previousToken: generateToken(now - 15000) });
+});
 
-// API Health Check
 app.get('/api/health', (req, res) => {
   res.json({ success: true, timestamp: new Date().toISOString(), uptime: process.uptime() });
 });
 
-// Legacy QR token endpoint
 app.get('/api/settings', async (req, res) => {
   const school = await get('SELECT id, name, lat, lon, radius FROM schools WHERE id = 1');
   const students = await all("SELECT id, nis as studentId, name as studentName FROM users WHERE role = 'student'");
@@ -83,7 +81,7 @@ app.get('/api/settings', async (req, res) => {
     settings: { centerPoint: { lat: school?.lat || -6.989541, lon: school?.lon || 112.3777215 }, radius: school?.radius || 100 },
     students: students.map(s => ({ id: s.studentid, name: s.studentname })),
     attendance,
-    currentToken
+    currentToken: generateToken(Date.now())
   });
 });
 
@@ -116,7 +114,11 @@ app.post('/api/absen', async (req, res) => {
   if (!studentId || !qrToken || lat === undefined || lon === undefined) {
     return res.status(400).json({ success: false, message: 'Data tidak lengkap' });
   }
-  if (qrToken !== currentToken && qrToken !== previousToken) {
+
+  const now = Date.now();
+  const expectedToken = generateToken(now);
+  const expectedPrev = generateToken(now - 15000);
+  if (qrToken !== expectedToken && qrToken !== expectedPrev) {
     return res.status(400).json({ success: false, message: 'QR Code kedaluwarsa! Scan ulang QR yang tampil di layar.' });
   }
 
@@ -148,7 +150,6 @@ app.post('/api/absen', async (req, res) => {
   res.json({ success: true, message: 'Absensi berhasil!', distance: parseFloat(distance.toFixed(1)), studentName: user.name });
 });
 
-// Register modular API routes
 app.use('/api/v1/auth', require('./routes/auth'));
 app.use('/api/v1/users', require('./routes/users'));
 app.use('/api/v1/schools', require('./routes/schools'));
@@ -160,15 +161,14 @@ app.use('/api/v1/config', require('./routes/config'));
 app.use('/api/v1/notifications', require('./routes/notifications'));
 app.use('/api/v1/audit', require('./routes/audit'));
 
-// Socket.IO
 if (!isVercel && io) {
   io.on('connection', (socket) => {
-    socket.emit('token-update', { currentToken, previousToken });
+    const now = Date.now();
+    socket.emit('token-update', { currentToken: generateToken(now), previousToken: generateToken(now - 15000) });
     socket.on('disconnect', () => {});
   });
 }
 
-// Serve static files for non-API routes
 app.use((req, res, next) => {
   if (req.path.startsWith('/api/')) return next();
   const filePath = path.join(__dirname, 'public', req.path === '/' ? 'index.html' : req.path);
@@ -186,7 +186,6 @@ app.use((req, res) => {
   }
 });
 
-// Initialize database
 initializeDatabase().then(() => {
   if (!isVercel) {
     const os = require('os');

@@ -10,7 +10,9 @@ const { sendAttendanceNotification, sendCorrectionNotification } = require('../s
 
 const router = express.Router();
 
-const uploadDir = path.join(__dirname, '..', 'public', 'uploads', 'attendance');
+const isVercel = !!process.env.VERCEL;
+const uploadBase = isVercel ? '/tmp' : path.join(__dirname, '..', 'public');
+const uploadDir = path.join(uploadBase, 'uploads', 'attendance');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
 const storage = multer.diskStorage({

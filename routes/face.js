@@ -8,7 +8,9 @@ const { auditLog } = require('../middleware/audit');
 
 const router = express.Router();
 
-const uploadDir = path.join(__dirname, '..', 'public', 'uploads', 'faces');
+const isVercel = !!process.env.VERCEL;
+const uploadBase = isVercel ? '/tmp' : path.join(__dirname, '..', 'public');
+const uploadDir = path.join(uploadBase, 'uploads', 'faces');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
 
 const storage = multer.diskStorage({
