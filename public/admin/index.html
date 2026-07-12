@@ -548,6 +548,7 @@ function initApp() {
   switchTab('dashboard');
   initSocket();
   fetchInitialToken();
+  startTokenRefresh();
 }
 
 function initSocket() {
@@ -571,6 +572,20 @@ async function fetchInitialToken() {
     document.getElementById('currentTokenDisplay').textContent = tokenVal;
     document.getElementById('qrCodeImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(tokenVal)}`;
   } catch(e) {}
+}
+
+// Refresh token every 10s (fallback for Vercel where Socket.IO doesn't work)
+let tokenRefreshInterval = null;
+function startTokenRefresh() {
+  if (tokenRefreshInterval) clearInterval(tokenRefreshInterval);
+  tokenRefreshInterval = setInterval(async () => {
+    try {
+      const d = await fetch('/api/token').then(r => r.json());
+      const tokenVal = d.currentToken || '';
+      document.getElementById('currentTokenDisplay').textContent = tokenVal;
+      document.getElementById('qrCodeImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(tokenVal)}`;
+    } catch(e) {}
+  }, 10000);
 }
 
 /* === SCHOOL === */
