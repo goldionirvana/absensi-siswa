@@ -125,7 +125,7 @@
       <div class="flex items-center gap-3">
         <div id="connectionStatus" class="flex items-center gap-1.5 text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-500">
           <span class="w-2 h-2 rounded-full bg-gray-400"></span>
-          <span>Connecting...</span>
+          <span>Online</span>
         </div>
         <div class="hidden sm:flex items-center gap-2 bg-gray-100 px-3 py-1.5 rounded-lg">
           <i class="fas fa-user-circle text-gray-500"></i>
@@ -671,17 +671,25 @@ async function apiPut(url, body) {
 // ============================================================
 // SOCKET.IO
 // ============================================================
+let pollingInterval = null;
+function startPolling() {
+  if (pollingInterval) return;
+  pollingInterval = setInterval(() => {
+    if (STATE.currentView === 'dashboard') { loadToday(); loadNotifications(); }
+  }, 15000);
+}
 function initSocket() {
   const statusEl = document.getElementById('connectionStatus');
   const dot = statusEl.querySelector('span');
   try {
     STATE.socket = io(window.location.origin, { auth: { token: STATE.token }, transports: ['websocket', 'polling'] });
-    STATE.socket.on('connect', () => { dot.className = 'w-2 h-2 rounded-full bg-emerald-500'; statusEl.querySelector('span:last-child').textContent = 'Connected'; });
-    STATE.socket.on('disconnect', () => { dot.className = 'w-2 h-2 rounded-full bg-gray-400'; statusEl.querySelector('span:last-child').textContent = 'Disconnected'; });
-    STATE.socket.on('connect_error', () => { dot.className = 'w-2 h-2 rounded-full bg-rose-500'; statusEl.querySelector('span:last-child').textContent = 'Error'; });
+    STATE.socket.on('connect', () => { dot.className = 'w-2 h-2 rounded-full bg-emerald-500'; statusEl.querySelector('span:last-child').textContent = 'Terhubung'; if (pollingInterval) clearInterval(pollingInterval); });
+    STATE.socket.on('disconnect', () => { if (!pollingInterval) startPolling(); });
+    STATE.socket.on('connect_error', () => { dot.className = 'w-2 h-2 rounded-full bg-amber-400'; statusEl.querySelector('span:last-child').textContent = 'Online'; if (!pollingInterval) startPolling(); });
     STATE.socket.on('attendance:update', () => { if (STATE.currentView === 'dashboard') loadToday(); });
     STATE.socket.on('notification:new', (n) => { showToast(n.message || 'Notifikasi baru', 'info'); loadNotifications(); if (STATE.currentView === 'notifikasi') loadNotifList(); });
-  } catch (e) { dot.className = 'w-2 h-2 rounded-full bg-rose-500'; statusEl.querySelector('span:last-child').textContent = 'Socket unavailable'; }
+    setTimeout(() => { if (!STATE.socket?.connected && !pollingInterval) startPolling(); }, 5000);
+  } catch (e) { dot.className = 'w-2 h-2 rounded-full bg-amber-400'; statusEl.querySelector('span:last-child').textContent = 'Online'; startPolling(); }
 }
 
 // ============================================================
