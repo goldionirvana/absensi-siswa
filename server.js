@@ -14,6 +14,7 @@ const { calculateDistance } = require('./services/gpsService');
 const isVercel = !!process.env.VERCEL;
 
 const app = express();
+app.set('trust proxy', 1);
 let server = null;
 let io = null;
 
@@ -28,23 +29,7 @@ const PORT = process.env.PORT || 3000;
 
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({ origin: '*' }));
-app.use((req, res, next) => {
-  if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
-    let raw = '';
-    req.on('data', chunk => raw += chunk);
-    req.on('end', () => {
-      try {
-        if (raw) req.body = JSON.parse(raw);
-        next();
-      } catch(e) {
-        console.error('Body parse error. Raw:', raw);
-        res.status(400).json({ success: false, message: 'Format data tidak valid' });
-      }
-    });
-  } else {
-    next();
-  }
-});
+app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 const apiLimiter = rateLimit({
