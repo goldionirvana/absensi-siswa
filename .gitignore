@@ -8,3 +8,5 @@ uploads/
 public/uploads/
 .DS_Store
 *.log
+
+.vercel

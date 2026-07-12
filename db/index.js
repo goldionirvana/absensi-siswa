@@ -22,7 +22,7 @@ function getPgPool() {
   if (!pgPool) {
     const connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL;
     if (!connectionString) throw new Error('DATABASE_URL tidak ditemukan');
-    pgPool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 30000 });
+    pgPool = new Pool({ connectionString, max: 5, idleTimeoutMillis: 30000, ssl: { rejectUnauthorized: false } });
   }
   return pgPool;
 }
@@ -350,10 +350,10 @@ async function seedData() {
   const bcrypt = require('bcryptjs');
   const hashedPwd = bcrypt.hashSync('Admin@123', 10);
 
-  await run("INSERT INTO users (nis, email, name, password, role, school_id, status) VALUES (?, ?, ?, ?, ?, ?, 'active')",
-    ['ADM001', 'admin@sats.id', 'Super Administrator', hashedPwd, 'super_admin', 1]);
   await run("INSERT INTO schools (name, address, lat, lon, radius) VALUES (?, ?, ?, ?, ?)",
     ['SMK Smart Attendance', 'Jl. Pendidikan No. 1, Jakarta', -6.989541, 112.3777215, 100]);
+  await run("INSERT INTO users (nis, email, name, password, role, school_id, status) VALUES (?, ?, ?, ?, ?, ?, 'active')",
+    ['ADM001', 'admin@sats.id', 'Super Administrator', hashedPwd, 'super_admin', 1]);
 
   const defaults = [
     ['check_in_start', '06:30'], ['check_in_end', '08:00'], ['check_out_start', '15:00'],
