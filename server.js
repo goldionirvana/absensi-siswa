@@ -132,6 +132,7 @@ app.post('/api/absen', async (req, res) => {
   }
 
   const school = await get('SELECT lat, lon, radius FROM schools WHERE id = 1');
+  if (!school) return res.status(500).json({ success: false, message: 'Konfigurasi sekolah tidak ditemukan' });
   const distance = calculateDistance(lat, lon, school.lat, school.lon);
 
   if (distance > school.radius) {

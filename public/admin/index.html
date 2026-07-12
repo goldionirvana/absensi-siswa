@@ -472,10 +472,9 @@
 
 <script>
 const API = '/api/v1';
-const token = localStorage.getItem('token');
 const userData = JSON.parse(localStorage.getItem('user') || '{}');
 
-if (!token) { window.location.href = '/login.html'; }
+if (!localStorage.getItem('token')) { window.location.href = '/login.html'; }
 
 let trendChart = null;
 let geofenceMap = null;
@@ -488,7 +487,7 @@ let debounceTimer = null;
 let usersPage = 1, auditPage = 1;
 
 function debounce(fn, ms) { return function(...args) { clearTimeout(debounceTimer); debounceTimer = setTimeout(() => fn.apply(this, args), ms); }; }
-function getHeaders() { return { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }; }
+function getHeaders() { return { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` }; }
 
 async function api(path, opts = {}) {
   const res = await fetch(`${API}${path}`, { ...opts, headers: { ...getHeaders(), ...opts.headers } });
@@ -580,7 +579,7 @@ function startTokenRefresh() {
   if (tokenRefreshInterval) clearInterval(tokenRefreshInterval);
   tokenRefreshInterval = setInterval(async () => {
     try {
-      const d = await fetch('/api/token').then(r => r.json());
+      const d = await api('/settings');
       const tokenVal = d.currentToken || '';
       document.getElementById('currentTokenDisplay').textContent = tokenVal;
       document.getElementById('qrCodeImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(tokenVal)}`;

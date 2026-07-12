@@ -413,11 +413,12 @@ let attendanceData = [];
   } catch(e) {}
 })();
 
-const token = localStorage.getItem('token');
-const headers = {
-  'Content-Type': 'application/json',
-  'Authorization': `Bearer ${token}`
-};
+function getHeaders() {
+  return {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${localStorage.getItem('token')}`
+  };
+}
 
 // ============================================================
 // TOAST
@@ -440,14 +441,14 @@ function showToast(msg, type) {
 // API HELPERS
 // ============================================================
 async function apiGet(url) {
-  const res = await fetch(url, { headers });
+  const res = await fetch(url, { headers: getHeaders() });
   if (res.status === 401) { localStorage.removeItem('token'); window.location.replace('/login.html'); }
   if (!res.ok) throw new Error(`API Error: ${res.status}`);
   return res.json();
 }
 
 async function apiPut(url, body) {
-  const res = await fetch(url, { method: 'PUT', headers, body: JSON.stringify(body) });
+  const res = await fetch(url, { method: 'PUT', headers: getHeaders(), body: JSON.stringify(body) });
   if (res.status === 401) { localStorage.removeItem('token'); window.location.replace('/login.html'); }
   if (!res.ok) throw new Error(`API Error: ${res.status}`);
   return res.json();
@@ -514,25 +515,27 @@ function hideLoading() { document.getElementById('loadingOverlay').style.display
 // ============================================================
 // INIT SOCKET.IO
 // ============================================================
+let pollingInterval = null;
+function startPolling() {
+  if (pollingInterval) return;
+  pollingInterval = setInterval(() => {
+    if (currentView === 'dashboard') loadDashboard();
+  }, 15000);
+}
 function initSocket() {
   if (socket && socket.connected) return;
   try {
-    socket = io('/', { auth: { token }, transports: ['websocket', 'polling'] });
-    socket.on('connect', () => console.log('Socket connected'));
+    socket = io('/', { auth: { token: localStorage.getItem('token') }, transports: ['websocket', 'polling'] });
+    socket.on('connect', () => { if (pollingInterval) { clearInterval(pollingInterval); pollingInterval = null; } });
     socket.on('new-attendance', (data) => {
-      console.log('New attendance:', data);
       if (currentView === 'dashboard') loadDashboard();
       if (currentView === 'classes' && selectedClassId) loadStudentList(selectedClassId);
       showToast(`Absen baru: ${data.student_name || data.nama || 'Siswa'}`, 'info');
     });
-    socket.on('token-update', (data) => {
-      if (data && data.token) {
-        localStorage.setItem('token', data.token);
-        showToast('Token diperbarui', 'info');
-      }
-    });
-    socket.on('disconnect', () => console.log('Socket disconnected'));
-  } catch(e) { console.warn('Socket init failed:', e); }
+    socket.on('token-update', () => {});
+    socket.on('disconnect', () => { if (!pollingInterval) startPolling(); });
+    setTimeout(() => { if (!socket?.connected && !pollingInterval) startPolling(); }, 5000);
+  } catch(e) { startPolling(); }
 }
 
 // ============================================================

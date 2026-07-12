@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { get } = require('../db');
+const { get, all } = require('../db');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'sats-jwt-secret-2026';
 const JWT_EXPIRES = process.env.JWT_EXPIRES || '15m';
