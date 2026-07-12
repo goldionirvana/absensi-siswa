@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SATS - Student Attendance System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+</head>
+<body class="bg-slate-50 min-h-screen">
+  <!-- Navigation -->
+  <nav class="bg-white shadow-sm border-b border-slate-100 px-6 py-4">
+    <div class="max-w-7xl mx-auto flex justify-between items-center">
+      <div class="flex items-center gap-3">
+        <div class="bg-indigo-600 text-white p-2 rounded-lg">
+          <i class="fa-solid fa-graduation-cap text-xl"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-800">SATS</h1>
+          <p class="text-[10px] text-slate-400 -mt-0.5">Attendance System</p>
+        </div>
+      </div>
+      <a href="/login.html" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg text-sm font-semibold transition-colors flex items-center gap-2">
+        <i class="fa-solid fa-right-to-bracket"></i> Login
+      </a>
+    </div>
+  </nav>
+
+  <!-- Hero -->
+  <header class="max-w-7xl mx-auto px-6 py-16 text-center">
+    <div class="inline-flex bg-indigo-50 p-4 rounded-2xl mb-6">
+      <i class="fa-solid fa-face-smile text-5xl text-indigo-600"></i>
+    </div>
+    <h1 class="text-4xl md:text-5xl font-extrabold text-slate-900 mb-4">Student Attendance<br><span class="text-indigo-600">& Tracking System</span></h1>
+    <p class="text-lg text-slate-500 max-w-2xl mx-auto mb-8">
+      Sistem absensi digital berbasis Face Recognition & GPS Geofencing.
+      Aman, akurat, real-time.
+    </p>
+    <div class="flex flex-wrap justify-center gap-4">
+      <a href="/login.html" class="bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-indigo-200 transition-all">
+        <i class="fa-solid fa-right-to-bracket mr-2"></i> Masuk ke Sistem
+      </a>
+    </div>
+  </header>
+
+  <!-- Features -->
+  <section class="max-w-7xl mx-auto px-6 py-12 grid grid-cols-1 md:grid-cols-3 gap-6">
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 text-center">
+      <div class="inline-flex bg-indigo-50 text-indigo-600 p-3 rounded-xl mb-4"><i class="fa-solid fa-face-smile text-2xl"></i></div>
+      <h3 class="font-bold text-slate-800">Face Recognition</h3>
+      <p class="text-sm text-slate-400 mt-1">Verifikasi identitas menggunakan AI dengan akurasi ≥ 98%</p>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 text-center">
+      <div class="inline-flex bg-emerald-50 text-emerald-600 p-3 rounded-xl mb-4"><i class="fa-solid fa-location-dot text-2xl"></i></div>
+      <h3 class="font-bold text-slate-800">GPS Geofencing</h3>
+      <p class="text-sm text-slate-400 mt-1">Absensi hanya dapat dilakukan di area sekolah yang telah ditentukan</p>
+    </div>
+    <div class="bg-white rounded-2xl shadow-sm border border-slate-100 p-6 text-center">
+      <div class="inline-flex bg-amber-50 text-amber-600 p-3 rounded-xl mb-4"><i class="fa-solid fa-chart-line text-2xl"></i></div>
+      <h3 class="font-bold text-slate-800">Real-time Dashboard</h3>
+      <p class="text-sm text-slate-400 mt-1">Monitoring kehadiran secara langsung dengan notifikasi otomatis</p>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="bg-slate-800 text-slate-400 text-xs py-6 text-center mt-12">
+    <p>&copy; 2026 SATS - Student Attendance & Tracking System</p>
+  </footer>
+</body>
+</html>

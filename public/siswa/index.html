@@ -1,0 +1,1434 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Siswa Portal - Absensi</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/socket.io@4.7.5/client-dist/socket.io.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: #f1f5f9; min-height: 100vh; }
+    .sidebar-transition { transition: transform 0.3s ease-in-out; }
+    .fade-in { animation: fadeIn 0.3s ease-in-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes slideIn { from { transform: translateX(-100%); } to { transform: translateX(0); } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spinner { animation: spin 0.6s linear infinite; }
+    .toast-enter { animation: slideUp 0.3s ease-out; }
+    @keyframes slideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .toast-exit { animation: slideDown 0.3s ease-in forwards; }
+    @keyframes slideDown { from { transform: translateY(0); opacity: 1; } to { transform: translateY(100%); opacity: 0; } }
+    .bar-chart { display: flex; align-items: flex-end; gap: 4px; height: 160px; }
+    .bar { flex: 1; border-radius: 4px 4px 0 0; transition: height 0.5s ease; min-width: 6px; }
+    .sidebar-overlay { display: none; }
+    .sidebar-overlay.active { display: block; }
+    @media (max-width: 768px) { .sidebar { transform: translateX(-100%); position: fixed; z-index: 50; } .sidebar.open { transform: translateX(0); } }
+    @media (min-width: 769px) { .sidebar { transform: translateX(0); } }
+    .btn-primary { background: #4f46e5; color: white; padding: 0.75rem 1.5rem; border-radius: 0.75rem; font-weight: 600; transition: all 0.2s; border: none; cursor: pointer; }
+    .btn-primary:hover { background: #4338ca; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(79,70,229,0.3); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+    .btn-success { background: #059669; color: white; padding: 1rem 2rem; border-radius: 1rem; font-weight: 700; font-size: 1.125rem; transition: all 0.2s; border: none; cursor: pointer; width: 100%; }
+    .btn-success:hover { background: #047857; transform: translateY(-2px); box-shadow: 0 8px 25px rgba(5,150,105,0.35); }
+    .btn-success:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+    .btn-orange { background: #ea580c; color: white; padding: 1rem 2rem; border-radius: 1rem; font-weight: 700; font-size: 1.125rem; transition: all 0.2s; border: none; cursor: pointer; width: 100%; }
+    .btn-orange:hover { background: #c2410c; transform: translateY(-2px); box-shadow: 0 8px 25px rgba(234,88,12,0.35); }
+    .btn-orange:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+    .pulse { animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .result-card { transition: all 0.3s ease; }
+    .result-card.success { background: #ecfdf5; border: 2px solid #059669; }
+    .result-card.error { background: #fef2f2; border: 2px solid #dc2626; }
+    .badge-pending { background: #fef3c7; color: #92400e; }
+    .badge-approved { background: #d1fae5; color: #065f46; }
+    .badge-rejected { background: #fee2e2; color: #991b1b; }
+    .notification-item { cursor: pointer; }
+    .notification-item.unread { background: #eef2ff; border-left: 3px solid #4f46e5; }
+    .notification-item.read { opacity: 0.7; }
+    #qrScanner { width: 100%; max-width: 400px; margin: 0 auto; }
+    #qrScanner video { border-radius: 0.75rem; }
+  </style>
+</head>
+<body>
+
+<div class="flex h-screen overflow-hidden">
+  <!-- Sidebar Overlay -->
+  <div id="sidebarOverlay" class="sidebar-overlay fixed inset-0 bg-black/50 z-40" onclick="toggleSidebar()"></div>
+
+  <!-- Sidebar -->
+  <aside id="sidebar" class="sidebar sidebar-transition w-64 bg-gradient-to-b from-indigo-900 to-indigo-800 text-white flex flex-col shrink-0 h-full overflow-y-auto">
+    <div class="p-5 border-b border-indigo-700/50">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 bg-white/10 rounded-xl flex items-center justify-center">
+          <i class="fas fa-graduation-cap text-xl"></i>
+        </div>
+        <div>
+          <h1 class="font-bold text-lg">Absensi Siswa</h1>
+          <p class="text-indigo-300 text-xs">Student Portal</p>
+        </div>
+      </div>
+    </div>
+
+    <nav class="flex-1 p-3 space-y-1">
+      <button onclick="showView('dashboard')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-indigo-200 hover:bg-white/10 hover:text-white transition-all" data-view="dashboard">
+        <i class="fas fa-chart-pie w-5 text-center"></i>
+        <span>Dashboard</span>
+      </button>
+      <button onclick="showView('absen')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-indigo-200 hover:bg-white/10 hover:text-white transition-all" data-view="absen">
+        <i class="fas fa-fingerprint w-5 text-center"></i>
+        <span>Absen</span>
+      </button>
+
+      <button onclick="showView('history')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-indigo-200 hover:bg-white/10 hover:text-white transition-all" data-view="history">
+        <i class="fas fa-clock-rotate-left w-5 text-center"></i>
+        <span>History</span>
+      </button>
+      <button onclick="showView('koreksi')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-indigo-200 hover:bg-white/10 hover:text-white transition-all" data-view="koreksi">
+        <i class="fas fa-pen w-5 text-center"></i>
+        <span>Koreksi</span>
+      </button>
+      <button onclick="showView('jadwal')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-indigo-200 hover:bg-white/10 hover:text-white transition-all" data-view="jadwal">
+        <i class="fas fa-calendar w-5 text-center"></i>
+        <span>Jadwal</span>
+      </button>
+      <button onclick="showView('profil')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-indigo-200 hover:bg-white/10 hover:text-white transition-all" data-view="profil">
+        <i class="fas fa-user-cog w-5 text-center"></i>
+        <span>Profil</span>
+      </button>
+      <button onclick="showView('notifikasi')" class="nav-btn w-full flex items-center gap-3 px-4 py-3 rounded-xl text-indigo-200 hover:bg-white/10 hover:text-white transition-all" data-view="notifikasi">
+        <i class="fas fa-bell w-5 text-center"></i>
+        <span>Notifikasi</span>
+        <span id="notifBadge" class="ml-auto bg-red-500 text-white text-xs rounded-full px-2 py-0.5 hidden">0</span>
+      </button>
+    </nav>
+
+    <div class="p-4 border-t border-indigo-700/50">
+      <button onclick="handleLogout()" class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-indigo-300 hover:bg-white/10 hover:text-white transition-all">
+        <i class="fas fa-right-from-bracket w-5 text-center"></i>
+        <span>Logout</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="flex-1 flex flex-col h-full overflow-hidden bg-gray-50">
+    <!-- Top Bar -->
+    <header class="bg-white border-b border-gray-200 px-4 lg:px-6 py-3 flex items-center justify-between shadow-sm">
+      <div class="flex items-center gap-3">
+        <button onclick="toggleSidebar()" class="lg:hidden p-2 hover:bg-gray-100 rounded-lg">
+          <i class="fas fa-bars text-gray-600 text-xl"></i>
+        </button>
+        <h2 id="pageTitle" class="text-lg font-semibold text-gray-800">Dashboard</h2>
+      </div>
+      <div class="flex items-center gap-3">
+        <div id="connectionStatus" class="flex items-center gap-1.5 text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-500">
+          <span class="w-2 h-2 rounded-full bg-gray-400"></span>
+          <span>Connecting...</span>
+        </div>
+        <div class="hidden sm:flex items-center gap-2 bg-gray-100 px-3 py-1.5 rounded-lg">
+          <i class="fas fa-user-circle text-gray-500"></i>
+          <span id="headerStudentName" class="text-sm font-medium text-gray-700">Siswa</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Page Content Area -->
+    <div class="flex-1 overflow-y-auto p-4 lg:p-6 space-y-6">
+      <!-- ==================== DASHBOARD VIEW ==================== -->
+      <div id="viewDashboard" class="view-content space-y-6">
+        <!-- Welcome Card -->
+        <div class="bg-gradient-to-r from-indigo-600 to-indigo-800 rounded-2xl p-5 lg:p-6 text-white shadow-lg">
+          <div class="flex items-start justify-between">
+            <div>
+              <p class="text-indigo-200 text-sm">Welcome back,</p>
+              <h2 id="studentName" class="text-2xl font-bold mt-1">-</h2>
+              <div class="flex flex-wrap gap-4 mt-3 text-indigo-100 text-sm">
+                <span><i class="fas fa-id-card mr-1.5"></i>NIS: <span id="studentNis">-</span></span>
+                <span><i class="fas fa-users mr-1.5"></i>Kelas: <span id="studentClass">-</span></span>
+              </div>
+            </div>
+            <div class="w-14 h-14 bg-white/10 rounded-2xl flex items-center justify-center">
+              <i class="fas fa-user-graduate text-2xl"></i>
+            </div>
+          </div>
+        </div>
+
+        <!-- Today Status -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+            <div class="flex items-center gap-3 mb-3">
+              <div class="w-10 h-10 bg-emerald-50 rounded-xl flex items-center justify-center">
+                <i class="fas fa-circle-check text-emerald-600 text-lg"></i>
+              </div>
+              <div>
+                <p class="text-xs text-gray-500">Check In</p>
+                <p id="todayCheckIn" class="text-lg font-bold text-gray-800">--:--</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 text-sm">
+              <span id="todayStatusBadge" class="px-3 py-1 rounded-full bg-gray-100 text-gray-500 text-xs font-medium">Belum absen</span>
+              <span id="todayDistance" class="text-gray-400 text-xs hidden"><i class="fas fa-location-dot mr-1"></i><span></span></span>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+            <div class="flex items-center gap-3 mb-3">
+              <div class="w-10 h-10 bg-orange-50 rounded-xl flex items-center justify-center">
+                <i class="fas fa-circle-check text-orange-600 text-lg"></i>
+              </div>
+              <div>
+                <p class="text-xs text-gray-500">Check Out</p>
+                <p id="todayCheckOut" class="text-lg font-bold text-gray-800">--:--</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Monthly Stats -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-semibold text-gray-800">Statistik Bulanan</h3>
+            <div class="flex items-center gap-2">
+              <button onclick="changeStatsMonth(-1)" class="p-1.5 hover:bg-gray-100 rounded-lg"><i class="fas fa-chevron-left text-gray-500 text-sm"></i></button>
+              <span id="statsMonthLabel" class="text-sm font-medium text-gray-600 w-28 text-center">-</span>
+              <button onclick="changeStatsMonth(1)" class="p-1.5 hover:bg-gray-100 rounded-lg"><i class="fas fa-chevron-right text-gray-500 text-sm"></i></button>
+            </div>
+          </div>
+          <div id="statsLoading" class="text-center py-4"><i class="fas fa-spinner spinner text-indigo-600 text-2xl"></i></div>
+          <div id="statsContent" class="hidden">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+              <div class="bg-gray-50 rounded-xl p-3 text-center">
+                <p class="text-2xl font-bold text-gray-800" id="statTotal">-</p>
+                <p class="text-xs text-gray-500">Total Hari</p>
+              </div>
+              <div class="bg-emerald-50 rounded-xl p-3 text-center">
+                <p class="text-2xl font-bold text-emerald-600" id="statHadir">-</p>
+                <p class="text-xs text-emerald-600">Hadir</p>
+              </div>
+              <div class="bg-orange-50 rounded-xl p-3 text-center">
+                <p class="text-2xl font-bold text-orange-600" id="statTerlambat">-</p>
+                <p class="text-xs text-orange-600">Terlambat</p>
+              </div>
+              <div class="bg-rose-50 rounded-xl p-3 text-center">
+                <p class="text-2xl font-bold text-rose-600" id="statAlpha">-</p>
+                <p class="text-xs text-rose-600">Alpha</p>
+              </div>
+            </div>
+            <div>
+              <div class="flex justify-between text-sm mb-1">
+                <span class="text-gray-600">Kehadiran</span>
+                <span class="font-bold text-indigo-600" id="statRate">-</span>
+              </div>
+              <div class="w-full bg-gray-100 rounded-full h-3">
+                <div id="statRateBar" class="bg-gradient-to-r from-indigo-500 to-indigo-600 h-3 rounded-full transition-all duration-500" style="width:0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Notifications -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-semibold text-gray-800"><i class="fas fa-bell mr-2 text-indigo-600"></i>Notifikasi</h3>
+            <button onclick="showView('notifikasi')" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium">Lihat Semua <i class="fas fa-arrow-right ml-1"></i></button>
+          </div>
+          <div id="notificationsLoading" class="text-center py-4"><i class="fas fa-spinner spinner text-indigo-600 text-xl"></i></div>
+          <div id="notificationsList" class="space-y-2"></div>
+          <div id="notificationsEmpty" class="hidden text-center py-6 text-gray-400">
+            <i class="fas fa-bell-slash text-3xl mb-2"></i>
+            <p class="text-sm">Tidak ada notifikasi</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== ABSEN VIEW ==================== -->
+      <div id="viewAbsen" class="view-content hidden space-y-6">
+        <!-- GPS Status -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="font-semibold text-gray-800 text-sm"><i class="fas fa-satellite mr-2 text-indigo-600"></i>GPS Status</h3>
+            <label class="flex items-center gap-2 text-xs text-gray-500 cursor-pointer">
+              <i class="fas fa-flask"></i> Simulator
+              <input type="checkbox" id="gpsSimulatorToggle" onchange="toggleGpsSimulator()" class="toggle">
+            </label>
+          </div>
+          <div id="gpsLoading" class="text-center py-3"><i class="fas fa-spinner spinner text-indigo-600"></i> Mendapatkan lokasi...</div>
+          <div id="gpsInfo" class="hidden grid grid-cols-3 gap-3 text-sm">
+            <div>
+              <p class="text-gray-400 text-xs">Latitude</p>
+              <p id="gpsLat" class="font-medium text-gray-700">-</p>
+            </div>
+            <div>
+              <p class="text-gray-400 text-xs">Longitude</p>
+              <p id="gpsLon" class="font-medium text-gray-700">-</p>
+            </div>
+            <div>
+              <p class="text-gray-400 text-xs">Akurasi</p>
+              <p id="gpsAcc" class="font-medium text-gray-700">-</p>
+            </div>
+          </div>
+          <div id="gpsError" class="hidden text-rose-500 text-sm text-center py-2">
+            <i class="fas fa-triangle-exclamation mr-1"></i> <span></span>
+          </div>
+          <div id="geofenceInfo" class="hidden mt-2 pt-2 border-t border-gray-100 text-xs text-gray-500">
+            <i class="fas fa-location-dot mr-1"></i> Sekolah: <span id="schoolLat">-</span>, <span id="schoolLon">-</span> (radius <span id="schoolRadius">-</span>m)
+          </div>
+        </div>
+
+        <!-- Check In / Check Out Buttons -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <button id="btnCheckIn" onclick="handleAttendance('checkin')" class="btn-success flex items-center justify-center gap-3" disabled>
+              <i class="fas fa-right-to-bracket text-xl"></i>
+              <span>CHECK IN</span>
+            </button>
+            <p id="checkInStatus" class="text-center text-xs text-gray-400 mt-2"></p>
+          </div>
+          <div>
+            <button id="btnCheckOut" onclick="handleAttendance('checkout')" class="btn-orange flex items-center justify-center gap-3" disabled>
+              <i class="fas fa-right-from-bracket text-xl"></i>
+              <span>CHECK OUT</span>
+            </button>
+            <p id="checkOutStatus" class="text-center text-xs text-gray-400 mt-2"></p>
+          </div>
+        </div>
+
+        <!-- QR Code Scanner -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-semibold text-gray-800"><i class="fas fa-qrcode mr-2 text-indigo-600"></i>Scan QR Code Absensi</h3>
+            <button id="btnStartQr" onclick="toggleQrScanner()" class="btn-primary text-sm py-2 px-4">
+              <i class="fas fa-camera mr-1"></i> <span>Mulai Scan</span>
+            </button>
+          </div>
+          <p class="text-sm text-gray-500 mb-3">Arahkan kamera ke QR Code yang ditampilkan di layar proyektor/admin</p>
+          <div id="qrScanner"></div>
+          <div id="qrResult" class="hidden mt-3 p-3 rounded-xl text-sm result-card"></div>
+        </div>
+
+        <!-- Result Display -->
+        <div id="absenResult" class="hidden rounded-2xl p-5 shadow-sm border result-card fade-in">
+          <div class="flex items-start gap-4">
+            <div id="absenResultIcon" class="w-12 h-12 rounded-xl flex items-center justify-center text-2xl"></div>
+            <div class="flex-1">
+              <h4 id="absenResultTitle" class="font-bold text-lg"></h4>
+              <p id="absenResultMsg" class="text-sm mt-1"></p>
+              <p id="absenResultTime" class="text-xs text-gray-400 mt-1"></p>
+            </div>
+            <button onclick="dismissResult()" class="text-gray-400 hover:text-gray-600"><i class="fas fa-xmark"></i></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== HISTORY VIEW ==================== -->
+      <div id="viewHistory" class="view-content hidden space-y-6">
+        <!-- Filters -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-2">
+              <label class="text-sm text-gray-500">Bulan:</label>
+              <select id="historyMonth" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="1">Januari</option><option value="2">Februari</option><option value="3">Maret</option>
+                <option value="4">April</option><option value="5">Mei</option><option value="6">Juni</option>
+                <option value="7">Juli</option><option value="8">Agustus</option><option value="9">September</option>
+                <option value="10">Oktober</option><option value="11">November</option><option value="12">Desember</option>
+              </select>
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="text-sm text-gray-500">Tahun:</label>
+              <select id="historyYear" class="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white"></select>
+            </div>
+            <button onclick="loadHistory()" class="btn-primary text-sm py-2 px-4"><i class="fas fa-magnifying-glass mr-1"></i> Filter</button>
+          </div>
+        </div>
+
+        <!-- Chart -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+          <h3 class="font-semibold text-gray-800 mb-4 text-sm"><i class="fas fa-chart-simple mr-2 text-indigo-600"></i>Statistik Bulan Ini</h3>
+          <div id="historyStats" class="flex items-end justify-center gap-2 bar-chart">
+            <div class="bar bg-emerald-500 relative group" style="height:0"><span class="absolute -top-5 left-1/2 -translate-x-1/2 text-xs font-bold text-emerald-700 hidden">0</span></div>
+            <div class="bar bg-orange-500 relative group" style="height:0"><span class="absolute -top-5 left-1/2 -translate-x-1/2 text-xs font-bold text-orange-700 hidden">0</span></div>
+            <div class="bar bg-rose-500 relative group" style="height:0"><span class="absolute -top-5 left-1/2 -translate-x-1/2 text-xs font-bold text-rose-700 hidden">0</span></div>
+          </div>
+          <div class="flex justify-center gap-6 mt-3 text-xs text-gray-500">
+            <span><span class="inline-block w-3 h-3 rounded bg-emerald-500 mr-1"></span>Hadir</span>
+            <span><span class="inline-block w-3 h-3 rounded bg-orange-500 mr-1"></span>Terlambat</span>
+            <span><span class="inline-block w-3 h-3 rounded bg-rose-500 mr-1"></span>Alpha</span>
+          </div>
+        </div>
+
+        <!-- Table -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+          <div class="p-4 border-b border-gray-100 flex items-center justify-between">
+            <h3 class="font-semibold text-gray-800 text-sm"><i class="fas fa-list mr-2 text-indigo-600"></i>Riwayat Absensi</h3>
+            <span id="historyCount" class="text-xs text-gray-400">0 entries</span>
+          </div>
+          <div id="historyLoading" class="text-center py-8"><i class="fas fa-spinner spinner text-indigo-600 text-2xl"></i></div>
+          <div id="historyTableWrap" class="hidden overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="bg-gray-50 text-gray-500 text-xs uppercase tracking-wider">
+                  <th class="text-left px-4 py-3">Tanggal</th>
+                  <th class="text-left px-4 py-3">Check In</th>
+                  <th class="text-left px-4 py-3">Check Out</th>
+                  <th class="text-left px-4 py-3">Status</th>
+                  <th class="text-left px-4 py-3">Jarak</th>
+                </tr>
+              </thead>
+              <tbody id="historyBody" class="divide-y divide-gray-100"></tbody>
+            </table>
+          </div>
+          <div id="historyEmpty" class="hidden text-center py-8 text-gray-400">
+            <i class="fas fa-calendar-xmark text-3xl mb-2"></i>
+            <p class="text-sm">Tidak ada data untuk periode ini</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== KOREKSI VIEW ==================== -->
+      <div id="viewKoreksi" class="view-content hidden space-y-6">
+        <!-- Stats -->
+        <div class="grid grid-cols-3 gap-3">
+          <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100 text-center">
+            <p class="text-2xl font-bold text-gray-800" id="korTotal">0</p>
+            <p class="text-xs text-gray-500">Total</p>
+          </div>
+          <div class="bg-amber-50 rounded-2xl p-4 shadow-sm border border-amber-100 text-center">
+            <p class="text-2xl font-bold text-amber-700" id="korPending">0</p>
+            <p class="text-xs text-amber-600">Pending</p>
+          </div>
+          <div class="bg-emerald-50 rounded-2xl p-4 shadow-sm border border-emerald-100 text-center">
+            <p class="text-2xl font-bold text-emerald-700" id="korApproved">0</p>
+            <p class="text-xs text-emerald-600">Disetujui</p>
+          </div>
+        </div>
+
+        <!-- New Correction Form -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-semibold text-gray-800"><i class="fas fa-plus-circle mr-2 text-indigo-600"></i>Ajukan Koreksi</h3>
+            <button onclick="document.getElementById('korForm').classList.toggle('hidden')" class="btn-primary text-sm py-2 px-4">
+              <i class="fas fa-chevron-down mr-1"></i> <span>Form</span>
+            </button>
+          </div>
+          <div id="korForm" class="hidden space-y-3">
+            <div>
+              <label class="block text-xs text-gray-500 mb-1">Jenis Koreksi</label>
+              <select id="korType" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm bg-white">
+                <option value="missed_checkin">Check In Terlewat</option>
+                <option value="missed_checkout">Check Out Terlewat</option>
+                <option value="wrong_status">Status Salah</option>
+                <option value="others">Lainnya</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-gray-500 mb-1">Alasan</label>
+              <textarea id="korReason" rows="3" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm" placeholder="Jelaskan alasan koreksi..."></textarea>
+            </div>
+            <button onclick="submitCorrection()" class="btn-primary text-sm py-2 px-4 flex items-center gap-2">
+              <i class="fas fa-paper-plane"></i> Kirim Pengajuan
+            </button>
+            <div id="korFormResult" class="hidden text-sm"></div>
+          </div>
+        </div>
+
+        <!-- Corrections List -->
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+          <div class="p-4 border-b border-gray-100 flex items-center justify-between">
+            <h3 class="font-semibold text-gray-800 text-sm"><i class="fas fa-list mr-2 text-indigo-600"></i>Riwayat Koreksi</h3>
+          </div>
+          <div id="korLoading" class="text-center py-8"><i class="fas fa-spinner spinner text-indigo-600 text-2xl"></i></div>
+          <div id="korList" class="hidden divide-y divide-gray-100"></div>
+          <div id="korEmpty" class="hidden text-center py-8 text-gray-400">
+            <i class="fas fa-inbox text-3xl mb-2"></i>
+            <p class="text-sm">Belum ada pengajuan koreksi</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== JADWAL VIEW ==================== -->
+      <div id="viewJadwal" class="view-content hidden space-y-6">
+        <div class="bg-gradient-to-r from-indigo-600 to-indigo-800 rounded-2xl p-5 text-white shadow-lg">
+          <div class="flex items-center gap-3 mb-2">
+            <i class="fas fa-school text-2xl text-indigo-200"></i>
+            <div>
+              <p class="text-indigo-200 text-xs">Kelas Anda</p>
+              <h2 id="jadwalKelas" class="text-xl font-bold">-</h2>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-4 mt-3 text-indigo-100 text-sm">
+            <span><i class="fas fa-graduation-cap mr-1.5"></i>Jurusan: <span id="jadwalJurusan">-</span></span>
+            <span><i class="fas fa-chalkboard-user mr-1.5"></i>Wali Kelas: <span id="jadwalWali">-</span></span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+            <h3 class="font-semibold text-gray-800 mb-4"><i class="fas fa-right-to-bracket mr-2 text-emerald-600"></i>Check In</h3>
+            <div class="space-y-2 text-sm">
+              <div class="flex justify-between"><span class="text-gray-500">Mulai</span><span class="font-medium" id="jadwalCiStart">-</span></div>
+              <div class="flex justify-between"><span class="text-gray-500">Selesai</span><span class="font-medium" id="jadwalCiEnd">-</span></div>
+              <div class="flex justify-between"><span class="text-gray-500">Batas Terlambat</span><span class="font-medium text-amber-600" id="jadwalLate">-</span></div>
+            </div>
+          </div>
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+            <h3 class="font-semibold text-gray-800 mb-4"><i class="fas fa-right-from-bracket mr-2 text-orange-600"></i>Check Out</h3>
+            <div class="space-y-2 text-sm">
+              <div class="flex justify-between"><span class="text-gray-500">Mulai</span><span class="font-medium" id="jadwalCoStart">-</span></div>
+              <div class="flex justify-between"><span class="text-gray-500">Selesai</span><span class="font-medium" id="jadwalCoEnd">-</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+          <h3 class="font-semibold text-gray-800 mb-3"><i class="fas fa-info-circle mr-2 text-indigo-600"></i>Informasi</h3>
+          <p class="text-sm text-gray-500">Absensi dilakukan menggunakan GPS Geofencing. Pastikan kamu berada di area sekolah saat melakukan absensi.</p>
+        </div>
+      </div>
+
+      <!-- ==================== PROFIL VIEW ==================== -->
+      <div id="viewProfil" class="view-content hidden space-y-6">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+          <div class="flex items-center gap-4 mb-4">
+            <div class="w-16 h-16 bg-indigo-100 rounded-2xl flex items-center justify-center text-3xl text-indigo-600">
+              <i class="fas fa-user-graduate"></i>
+            </div>
+            <div>
+              <h3 id="profilNama" class="text-lg font-bold text-gray-800">-</h3>
+              <p id="profilNis" class="text-sm text-gray-500">NIS: -</p>
+              <p id="profilKelas" class="text-xs text-gray-400">-</p>
+            </div>
+          </div>
+          <div class="space-y-3 text-sm">
+            <div class="flex justify-between py-2 border-b border-gray-50"><span class="text-gray-500">Email</span><span id="profilEmail" class="font-medium">-</span></div>
+            <div class="flex justify-between py-2 border-b border-gray-50"><span class="text-gray-500">Telepon</span><span id="profilPhone" class="font-medium">-</span></div>
+            <div class="flex justify-between py-2 border-b border-gray-50"><span class="text-gray-500">Sekolah</span><span id="profilSekolah" class="font-medium">-</span></div>
+
+            <div class="flex justify-between py-2"><span class="text-gray-500">Bergabung</span><span id="profilTanggal" class="font-medium">-</span></div>
+          </div>
+        </div>
+
+        <!-- Change Password -->
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
+          <h3 class="font-semibold text-gray-800 mb-4"><i class="fas fa-lock mr-2 text-indigo-600"></i>Ubah Password</h3>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs text-gray-500 mb-1">Password Lama</label>
+              <input type="password" id="pwOld" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs text-gray-500 mb-1">Password Baru</label>
+              <input type="password" id="pwNew" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
+            </div>
+            <div>
+              <label class="block text-xs text-gray-500 mb-1">Konfirmasi Password Baru</label>
+              <input type="password" id="pwConfirm" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm">
+            </div>
+            <button onclick="changePassword()" class="btn-primary text-sm py-2 px-4"><i class="fas fa-save mr-1"></i> Simpan Password</button>
+            <div id="pwResult" class="hidden text-sm"></div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ==================== NOTIFIKASI VIEW ==================== -->
+      <div id="viewNotifikasi" class="view-content hidden space-y-6">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-gray-100">
+          <div class="flex items-center justify-between">
+            <h3 class="font-semibold text-gray-800"><i class="fas fa-bell mr-2 text-indigo-600"></i>Notifikasi</h3>
+            <div class="flex gap-2">
+              <button onclick="markAllRead()" class="px-3 py-1.5 text-xs bg-indigo-50 text-indigo-600 rounded-lg hover:bg-indigo-100">
+                <i class="fas fa-check-double mr-1"></i> Tandai Dibaca
+              </button>
+              <button onclick="loadNotifList()" class="px-3 py-1.5 text-xs bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200">
+                <i class="fas fa-sync mr-1"></i> Refresh
+              </button>
+            </div>
+          </div>
+        </div>
+        <div id="notifLoading" class="text-center py-8"><i class="fas fa-spinner spinner text-indigo-600 text-2xl"></i></div>
+        <div id="notifList" class="space-y-2"></div>
+        <div id="notifEmpty" class="hidden text-center py-12 text-gray-400">
+          <i class="fas fa-bell-slash text-4xl mb-3"></i>
+          <p class="text-sm">Tidak ada notifikasi</p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Toast Container -->
+<div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm w-full"></div>
+
+<script>
+// ============================================================
+// STATE
+// ============================================================
+const STATE = {
+  token: null,
+  user: null,
+  currentView: 'dashboard',
+  todayData: null,
+  gpsLocation: null,
+  gpsWatcher: null,
+  gpsSimulator: false,
+  simLat: -6.2088,
+  simLon: 106.8456,
+
+  currentMonth: new Date().getMonth() + 1,
+  currentYear: new Date().getFullYear(),
+  isCheckingIn: false,
+  isCheckingOut: false,
+  socket: null,
+};
+
+// ============================================================
+// INIT
+// ============================================================
+document.addEventListener('DOMContentLoaded', async () => {
+  STATE.token = localStorage.getItem('token');
+  if (!STATE.token) {
+    window.location.href = '/login.html';
+    return;
+  }
+
+  // init year dropdown
+  const yearSel = document.getElementById('historyYear');
+  const cy = new Date().getFullYear();
+  for (let y = cy; y >= cy - 3; y--) {
+    const opt = document.createElement('option');
+    opt.value = y;
+    opt.textContent = y;
+    yearSel.appendChild(opt);
+  }
+  document.getElementById('historyMonth').value = STATE.currentMonth;
+  document.getElementById('historyYear').value = STATE.currentYear;
+
+  // stat month label
+  updateStatsLabel();
+
+  // sidebar active
+  document.querySelectorAll('.nav-btn').forEach(b => {
+    if (b.dataset.view === 'dashboard') b.classList.add('bg-white/10', 'text-white');
+  });
+
+  // load user
+  await loadUser();
+
+  // init socket
+  initSocket();
+
+  // load dashboard data
+  await loadToday();
+  await loadStats();
+  await loadNotifications();
+
+  // start GPS
+  startGps();
+
+  // load geofence
+  await loadGeofence();
+});
+
+// ============================================================
+// AUTH
+// ============================================================
+function apiHeaders() {
+  return {
+    'Authorization': `Bearer ${STATE.token}`,
+  };
+}
+
+async function apiGet(url) {
+  const r = await fetch(url, { headers: apiHeaders() });
+  if (r.status === 401) { localStorage.removeItem('token'); window.location.href = '/login.html'; return null; }
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.message || d.error || 'Request failed');
+  return d;
+}
+
+async function apiPost(url, body, isFormData = false) {
+  const opts = { method: 'POST', headers: apiHeaders() };
+  if (!isFormData) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+  else { opts.body = body; }
+  const r = await fetch(url, opts);
+  if (r.status === 401) { localStorage.removeItem('token'); window.location.href = '/login.html'; return null; }
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.message || d.error || 'Request failed');
+  return { ...d, _status: r.status };
+}
+
+async function apiPut(url, body) {
+  const opts = { method: 'PUT', headers: { ...apiHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  const r = await fetch(url, opts);
+  if (r.status === 401) { localStorage.removeItem('token'); window.location.href = '/login.html'; return null; }
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.message || d.error || 'Request failed');
+  return d;
+}
+
+// ============================================================
+// SOCKET.IO
+// ============================================================
+function initSocket() {
+  const statusEl = document.getElementById('connectionStatus');
+  const dot = statusEl.querySelector('span');
+  try {
+    STATE.socket = io(window.location.origin, { auth: { token: STATE.token }, transports: ['websocket', 'polling'] });
+    STATE.socket.on('connect', () => { dot.className = 'w-2 h-2 rounded-full bg-emerald-500'; statusEl.querySelector('span:last-child').textContent = 'Connected'; });
+    STATE.socket.on('disconnect', () => { dot.className = 'w-2 h-2 rounded-full bg-gray-400'; statusEl.querySelector('span:last-child').textContent = 'Disconnected'; });
+    STATE.socket.on('connect_error', () => { dot.className = 'w-2 h-2 rounded-full bg-rose-500'; statusEl.querySelector('span:last-child').textContent = 'Error'; });
+    STATE.socket.on('attendance:update', () => { if (STATE.currentView === 'dashboard') loadToday(); });
+    STATE.socket.on('notification:new', (n) => { showToast(n.message || 'Notifikasi baru', 'info'); loadNotifications(); if (STATE.currentView === 'notifikasi') loadNotifList(); });
+  } catch (e) { dot.className = 'w-2 h-2 rounded-full bg-rose-500'; statusEl.querySelector('span:last-child').textContent = 'Socket unavailable'; }
+}
+
+// ============================================================
+// SIDEBAR
+// ============================================================
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+  document.getElementById('sidebarOverlay').classList.toggle('active');
+}
+
+function showView(view) {
+  STATE.currentView = view;
+  document.querySelectorAll('.view-content').forEach(el => el.classList.add('hidden'));
+  document.getElementById(`view${view.charAt(0).toUpperCase() + view.slice(1)}`).classList.remove('hidden');
+  document.querySelectorAll('.nav-btn').forEach(b => { b.classList.remove('bg-white/10', 'text-white'); if (b.dataset.view === view) b.classList.add('bg-white/10', 'text-white'); });
+  const titles = { dashboard: 'Dashboard', absen: 'Absen', history: 'History', koreksi: 'Koreksi Absen', jadwal: 'Jadwal', profil: 'Profil', notifikasi: 'Notifikasi' };
+  document.getElementById('pageTitle').textContent = titles[view] || 'Dashboard';
+  if (window.innerWidth < 769) toggleSidebar();
+  if (view === 'history') loadHistory();
+  if (view === 'koreksi') loadCorrections();
+  if (view === 'jadwal') loadSchedule();
+  if (view === 'profil') loadProfile();
+  if (view === 'notifikasi') loadNotifList();
+}
+
+// ============================================================
+// TOAST
+// ============================================================
+function showToast(msg, type = 'success') {
+  const container = document.getElementById('toastContainer');
+  const colors = { success: 'bg-emerald-600', error: 'bg-rose-600', info: 'bg-indigo-600', warning: 'bg-orange-600' };
+  const icons = { success: 'fa-circle-check', error: 'fa-circle-xmark', info: 'fa-circle-info', warning: 'fa-triangle-exclamation' };
+  const el = document.createElement('div');
+  el.className = `toast-enter ${colors[type] || 'bg-gray-700'} text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm`;
+  el.innerHTML = `<i class="fas ${icons[type] || 'fa-bell'}"></i><span class="flex-1">${msg}</span><button onclick="this.parentElement.remove()" class="text-white/70 hover:text-white"><i class="fas fa-xmark"></i></button>`;
+  container.appendChild(el);
+  setTimeout(() => { if (el.parentElement) { el.className = 'toast-exit ' + el.className.split(' ').slice(1).join(' '); setTimeout(() => el.remove(), 300); } }, 4000);
+}
+
+// ============================================================
+// USER
+// ============================================================
+async function loadUser() {
+  try {
+    const d = await apiGet('/api/v1/auth/me');
+    if (!d) return;
+    STATE.user = d.data || d;
+    const u = STATE.user;
+    document.getElementById('studentName').textContent = u.nama || u.name || '-';
+    document.getElementById('studentNis').textContent = u.nis || '-';
+    document.getElementById('studentClass').textContent = u.kelas || u.class || '-';
+    document.getElementById('headerStudentName').textContent = u.nama || u.name || 'Siswa';
+  } catch (e) { showToast('Gagal memuat data user: ' + e.message, 'error'); }
+}
+
+// ============================================================
+// GPS
+// ============================================================
+function startGps() {
+  if (!navigator.geolocation) {
+    document.getElementById('gpsLoading').classList.add('hidden');
+    document.getElementById('gpsError').classList.remove('hidden');
+    document.getElementById('gpsError').querySelector('span').textContent = 'Geolocation tidak didukung browser';
+    return;
+  }
+  STATE.gpsWatcher = navigator.geolocation.watchPosition(
+    (pos) => {
+      STATE.gpsLocation = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy };
+      updateGpsDisplay();
+    },
+    (err) => {
+      document.getElementById('gpsLoading').classList.add('hidden');
+      document.getElementById('gpsError').classList.remove('hidden');
+      const msgs = { 1: 'Izin lokasi ditolak', 2: 'Lokasi tidak tersedia', 3: 'Timeout' };
+      document.getElementById('gpsError').querySelector('span').textContent = msgs[err.code] || 'Error GPS';
+    },
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+  );
+}
+
+function updateGpsDisplay() {
+  const gps = STATE.gpsSimulator
+    ? { lat: STATE.simLat, lon: STATE.simLon, acc: 10 }
+    : STATE.gpsLocation;
+  if (!gps) return;
+  document.getElementById('gpsLoading').classList.add('hidden');
+  document.getElementById('gpsInfo').classList.remove('hidden');
+  document.getElementById('gpsError').classList.add('hidden');
+  document.getElementById('gpsLat').textContent = gps.lat.toFixed(6);
+  document.getElementById('gpsLon').textContent = gps.lon.toFixed(6);
+  document.getElementById('gpsAcc').textContent = gps.acc.toFixed(0) + 'm';
+}
+
+function toggleGpsSimulator() {
+  STATE.gpsSimulator = document.getElementById('gpsSimulatorToggle').checked;
+  updateGpsDisplay();
+}
+
+// ============================================================
+// GEOFENCE
+// ============================================================
+async function loadGeofence() {
+  try {
+    const d = await apiGet('/api/v1/config/geofence');
+    if (!d) return;
+    const cfg = d.data || d;
+    const lat = cfg.latitude || cfg.lat;
+    const lon = cfg.longitude || cfg.lng || cfg.lon;
+    const rad = cfg.radius || 0;
+    document.getElementById('geofenceInfo').classList.remove('hidden');
+    document.getElementById('schoolLat').textContent = lat;
+    document.getElementById('schoolLon').textContent = lon;
+    document.getElementById('schoolRadius').textContent = rad;
+  } catch (e) { /* geofence optional */ }
+}
+
+// ============================================================
+// DASHBOARD - TODAY
+// ============================================================
+async function loadToday() {
+  try {
+    const d = await apiGet('/api/v1/attendance/today');
+    if (!d) return;
+    STATE.todayData = d.data || d;
+    const t = STATE.todayData;
+    // check in
+    document.getElementById('todayCheckIn').textContent = t.check_in_time || t.checkInTime || '--:--';
+    document.getElementById('todayCheckOut').textContent = t.check_out_time || t.checkOutTime || '--:--';
+    // status
+    const badge = document.getElementById('todayStatusBadge');
+    const distEl = document.getElementById('todayDistance');
+    const status = t.status || 'absent';
+    const statusMap = {
+      hadir: { text: 'Hadir', cls: 'bg-emerald-100 text-emerald-700' },
+      terlambat: { text: 'Terlambat', cls: 'bg-orange-100 text-orange-700' },
+      alpha: { text: 'Alpha', cls: 'bg-rose-100 text-rose-700' },
+      absent: { text: 'Belum absen', cls: 'bg-gray-100 text-gray-500' },
+      checkin: { text: 'Sudah Check In', cls: 'bg-indigo-100 text-indigo-700' },
+    };
+    const s = statusMap[status] || statusMap.absent;
+    badge.textContent = s.text;
+    badge.className = `px-3 py-1 rounded-full text-xs font-medium ${s.cls}`;
+    // distance
+    if (t.distance !== undefined && t.distance !== null) {
+      distEl.classList.remove('hidden');
+      distEl.querySelector('span').textContent = t.distance.toFixed(0) + 'm';
+    } else {
+      distEl.classList.add('hidden');
+    }
+
+    // update absen view buttons
+    updateAbsenButtons(t);
+  } catch (e) { showToast('Gagal memuat data hari ini: ' + e.message, 'error'); }
+}
+
+function updateAbsenButtons(t) {
+  const checkInBtn = document.getElementById('btnCheckIn');
+  const checkOutBtn = document.getElementById('btnCheckOut');
+  const checkInStatus = document.getElementById('checkInStatus');
+  const checkOutStatus = document.getElementById('checkOutStatus');
+  const hasCheckIn = !!(t.check_in_time || t.checkInTime);
+  const hasCheckOut = !!(t.check_out_time || t.checkOutTime);
+  const status = t.status || 'absent';
+
+  checkInBtn.disabled = hasCheckIn || STATE.isCheckingIn;
+  checkOutBtn.disabled = !hasCheckIn || hasCheckOut || STATE.isCheckingOut || status === 'alpha' || status === 'absent';
+
+  if (hasCheckIn) checkInStatus.textContent = `Sudah check in ${t.check_in_time || t.checkInTime}`;
+  else checkInStatus.textContent = 'Belum check in';
+
+  if (hasCheckOut) checkOutStatus.textContent = `Sudah check out ${t.check_out_time || t.checkOutTime}`;
+  else if (!hasCheckIn) checkOutStatus.textContent = 'Check in dulu';
+  else checkOutStatus.textContent = 'Belum check out';
+}
+
+// ============================================================
+// DASHBOARD - STATS
+// ============================================================
+async function loadStats() {
+  try {
+    document.getElementById('statsLoading').classList.remove('hidden');
+    document.getElementById('statsContent').classList.add('hidden');
+    const d = await apiGet(`/api/v1/attendance/stats?month=${STATE.currentMonth}&year=${STATE.currentYear}`);
+    if (!d) return;
+    const s = d.data || d;
+    const total = s.total_hari || s.total || 0;
+    const hadir = s.hadir || s.present || 0;
+    const terlambat = s.terlambat || s.late || 0;
+    const alpha = s.alpha || s.absent || 0;
+    const rate = total > 0 ? (((hadir + terlambat) / total) * 100).toFixed(1) : '0.0';
+
+    document.getElementById('statTotal').textContent = total;
+    document.getElementById('statHadir').textContent = hadir;
+    document.getElementById('statTerlambat').textContent = terlambat;
+    document.getElementById('statAlpha').textContent = alpha;
+    document.getElementById('statRate').textContent = rate + '%';
+    document.getElementById('statRateBar').style.width = rate + '%';
+
+    document.getElementById('statsLoading').classList.add('hidden');
+    document.getElementById('statsContent').classList.remove('hidden');
+  } catch (e) { document.getElementById('statsLoading').innerHTML = '<span class="text-rose-500 text-sm">Gagal memuat statistik</span>'; }
+}
+
+function updateStatsLabel() {
+  const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  document.getElementById('statsMonthLabel').textContent = `${months[STATE.currentMonth - 1]} ${STATE.currentYear}`;
+}
+
+function changeStatsMonth(delta) {
+  STATE.currentMonth += delta;
+  if (STATE.currentMonth < 1) { STATE.currentMonth = 12; STATE.currentYear--; }
+  if (STATE.currentMonth > 12) { STATE.currentMonth = 1; STATE.currentYear++; }
+  updateStatsLabel();
+  loadStats();
+}
+
+// ============================================================
+// DASHBOARD - NOTIFICATIONS
+// ============================================================
+async function loadNotifications() {
+  try {
+    document.getElementById('notificationsLoading').classList.remove('hidden');
+    document.getElementById('notificationsList').innerHTML = '';
+    document.getElementById('notificationsEmpty').classList.add('hidden');
+    const d = await apiGet('/api/v1/notifications');
+    if (!d) return;
+    const list = d.data || d.notifications || d;
+    if (!Array.isArray(list) || list.length === 0) {
+      document.getElementById('notificationsLoading').classList.add('hidden');
+      document.getElementById('notificationsEmpty').classList.remove('hidden');
+      return;
+    }
+    document.getElementById('notificationsLoading').classList.add('hidden');
+    document.getElementById('notificationsList').innerHTML = list.map(n => {
+      const isRead = n.is_read === 1;
+      const icon = n.type === 'attendance' ? 'fa-fingerprint' : n.type === 'warning' ? 'fa-triangle-exclamation' : 'fa-bell';
+      const color = n.type === 'attendance' ? 'text-indigo-600 bg-indigo-50' : n.type === 'warning' ? 'text-orange-600 bg-orange-50' : 'text-gray-600 bg-gray-50';
+      return `<div onclick="markNotifRead(${n.id}, this)" class="notification-item ${isRead ? 'read' : 'unread'} flex items-start gap-3 p-3 rounded-xl hover:bg-gray-50 transition">
+        <div class="w-8 h-8 rounded-lg ${color} flex items-center justify-center"><i class="fas ${icon} text-sm"></i></div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-medium text-gray-800">${n.message || n.title || ''}</p>
+          <p class="text-xs text-gray-400 mt-0.5">${n.created_at ? new Date(n.created_at).toLocaleString('id-ID') : ''}</p>
+        </div>
+        ${!isRead ? '<span class="w-2 h-2 bg-indigo-600 rounded-full mt-1 flex-shrink-0"></span>' : ''}
+      </div>`;
+    }).join('');
+    const unreadCount = list.filter(n => n.is_read === 0).length;
+    updateNotifBadge(unreadCount);
+  } catch (e) { document.getElementById('notificationsLoading').innerHTML = '<span class="text-rose-500 text-sm">Gagal memuat notifikasi</span>'; updateNotifBadge(0); }
+}
+
+// ============================================================
+// ABSEN - FACE VERIFICATION
+// ============================================================
+
+
+
+
+// ============================================================
+// ABSEN - QR SCAN ATTENDANCE
+// ============================================================
+async function handleAttendance(type) {
+  const isCheckIn = type === 'checkin';
+  const btn = document.getElementById(isCheckIn ? 'btnCheckIn' : 'btnCheckOut');
+
+  if (!STATE.gpsLocation && !STATE.gpsSimulator) {
+    showToast('Lokasi belum tersedia. Tunggu GPS aktif.', 'warning');
+    return;
+  }
+
+  btn.disabled = true;
+  if (isCheckIn) STATE.isCheckingIn = true;
+  else STATE.isCheckingOut = true;
+
+  try {
+    const resultEl = document.getElementById('absenResult');
+    resultEl.classList.add('hidden');
+
+    const gps = STATE.gpsSimulator
+      ? { lat: STATE.simLat, lon: STATE.simLon, acc: 10 }
+      : STATE.gpsLocation;
+
+    const fd = new FormData();
+    fd.append('lat', gps.lat);
+    fd.append('lon', gps.lon);
+    fd.append('accuracy', gps.acc);
+    fd.append('device_id', navigator.userAgent || 'web');
+
+    const endpoint = isCheckIn ? '/api/v1/attendance/checkin' : '/api/v1/attendance/checkout';
+    const d = await apiPost(endpoint, fd, true);
+    if (!d) return;
+
+    showToast(isCheckIn ? 'Check In berhasil!' : 'Check Out berhasil!', 'success');
+    showResult(true, isCheckIn ? 'Check In Berhasil' : 'Check Out Berhasil',
+      d.message || `Terima kasih, ${STATE.user?.nama || 'Siswa'}.`,
+      new Date().toLocaleTimeString('id-ID'));
+
+    await loadToday();
+  } catch (e) {
+    showResult(false, 'Gagal', e.message, new Date().toLocaleTimeString('id-ID'));
+    showToast(e.message, 'error');
+  } finally {
+    if (isCheckIn) STATE.isCheckingIn = false;
+    else STATE.isCheckingOut = false;
+    btn.disabled = false;
+    updateAbsenButtons(STATE.todayData || {});
+  }
+}
+
+function showResult(isSuccess, title, msg, time) {
+  const el = document.getElementById('absenResult');
+  el.className = `rounded-2xl p-5 shadow-sm border result-card fade-in ${isSuccess ? 'success' : 'error'}`;
+  document.getElementById('absenResultIcon').innerHTML = isSuccess
+    ? '<i class="fas fa-circle-check text-emerald-600"></i>'
+    : '<i class="fas fa-circle-xmark text-rose-600"></i>';
+  document.getElementById('absenResultTitle').textContent = title;
+  document.getElementById('absenResultMsg').textContent = msg;
+  document.getElementById('absenResultTime').textContent = time ? `Pukul ${time}` : '';
+  el.classList.remove('hidden');
+}
+
+function dismissResult() {
+  document.getElementById('absenResult').classList.add('hidden');
+}
+
+// ============================================================
+// ENROLLMENT
+// ============================================================
+// ============================================================
+// HISTORY
+// ============================================================
+async function loadHistory() {
+  const month = document.getElementById('historyMonth').value;
+  const year = document.getElementById('historyYear').value;
+  try {
+    document.getElementById('historyLoading').classList.remove('hidden');
+    document.getElementById('historyTableWrap').classList.add('hidden');
+    document.getElementById('historyEmpty').classList.add('hidden');
+
+    const [histRes, statsRes] = await Promise.all([
+      apiGet(`/api/v1/attendance/history?month=${month}&year=${year}`),
+      apiGet(`/api/v1/attendance/stats?month=${month}&year=${year}`)
+    ]);
+
+    // history table
+    const histData = histRes?.data || histRes?.history || histRes;
+    const list = Array.isArray(histData) ? histData : [];
+    document.getElementById('historyCount').textContent = `${list.length} entries`;
+
+    if (list.length === 0) {
+      document.getElementById('historyLoading').classList.add('hidden');
+      document.getElementById('historyEmpty').classList.remove('hidden');
+    } else {
+      const tbody = document.getElementById('historyBody');
+      tbody.innerHTML = list.map(item => {
+        const status = item.status || 'absent';
+        const statusMap = {
+          hadir: '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-xs font-medium">Hadir</span>',
+          terlambat: '<span class="px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 text-xs font-medium">Terlambat</span>',
+          alpha: '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-xs font-medium">Alpha</span>',
+          absent: '<span class="px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-xs font-medium">Alpha</span>',
+        };
+        const date = item.date || item.tanggal || '-';
+        const ci = item.check_in_time || item.checkInTime || '-';
+        const co = item.check_out_time || item.checkOutTime || '-';
+        const dist = item.distance !== undefined && item.distance !== null ? item.distance.toFixed(0) + 'm' : '-';
+        return `<tr class="hover:bg-gray-50 transition">
+          <td class="px-4 py-3 text-gray-700 whitespace-nowrap">${date}</td>
+          <td class="px-4 py-3 text-gray-600 whitespace-nowrap">${ci}</td>
+          <td class="px-4 py-3 text-gray-600 whitespace-nowrap">${co}</td>
+          <td class="px-4 py-3">${statusMap[status] || statusMap.absent}</td>
+          <td class="px-4 py-3 text-gray-500 text-xs whitespace-nowrap">${dist}</td>
+        </tr>`;
+      }).join('');
+      document.getElementById('historyLoading').classList.add('hidden');
+      document.getElementById('historyTableWrap').classList.remove('hidden');
+    }
+
+    // stats chart
+    const s = statsRes?.data || statsRes || {};
+    const hadir = s.hadir || s.present || 0;
+    const terlambat = s.terlambat || s.late || 0;
+    const alpha = s.alpha || s.absent || 0;
+    const maxVal = Math.max(hadir, terlambat, alpha, 1);
+    const bars = document.querySelectorAll('#historyStats .bar');
+    const heights = [hadir, terlambat, alpha];
+    bars.forEach((bar, i) => {
+      const pct = (heights[i] / maxVal) * 100;
+      bar.style.height = Math.max(pct, 4) + '%';
+      const label = bar.querySelector('span');
+      label.textContent = heights[i];
+      label.classList.remove('hidden');
+    });
+
+  } catch (e) {
+    document.getElementById('historyLoading').innerHTML = '<span class="text-rose-500 text-sm">Gagal memuat riwayat</span>';
+    showToast('Gagal memuat history: ' + e.message, 'error');
+  }
+}
+
+// ============================================================
+// KOREKSI - ATTENDANCE CORRECTION
+// ============================================================
+let korData = [];
+
+async function loadCorrections() {
+  try {
+    document.getElementById('korLoading').classList.remove('hidden');
+    document.getElementById('korList').classList.add('hidden');
+    document.getElementById('korEmpty').classList.add('hidden');
+    const d = await apiGet('/api/v1/attendance/corrections');
+    if (!d) return;
+    korData = d.data || d.corrections || d;
+    if (!Array.isArray(korData)) korData = [];
+
+    document.getElementById('korTotal').textContent = korData.length;
+    document.getElementById('korPending').textContent = korData.filter(c => c.status === 'pending').length;
+    document.getElementById('korApproved').textContent = korData.filter(c => c.status === 'approved').length;
+    document.getElementById('korLoading').classList.add('hidden');
+
+    if (korData.length === 0) {
+      document.getElementById('korEmpty').classList.remove('hidden');
+      return;
+    }
+    document.getElementById('korList').classList.remove('hidden');
+    document.getElementById('korList').innerHTML = korData.map(c => {
+      const statusBadge = c.status === 'approved' ? '<span class="badge-approved px-2 py-0.5 rounded-full text-xs font-medium">Disetujui</span>'
+        : c.status === 'rejected' ? '<span class="badge-rejected px-2 py-0.5 rounded-full text-xs font-medium">Ditolak</span>'
+        : '<span class="badge-pending px-2 py-0.5 rounded-full text-xs font-medium">Pending</span>';
+      const typeMap = { missed_checkin: 'Check In Terlewat', missed_checkout: 'Check Out Terlewat', wrong_status: 'Status Salah', others: 'Lainnya' };
+      return `<div class="p-4 hover:bg-gray-50 transition">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex-1">
+            <div class="flex items-center gap-2 mb-1">
+              <span class="text-sm font-medium text-gray-800">${typeMap[c.type] || c.type}</span>
+              ${statusBadge}
+            </div>
+            <p class="text-sm text-gray-600">${c.reason || '-'}</p>
+            <p class="text-xs text-gray-400 mt-1">${c.created_at ? new Date(c.created_at).toLocaleString('id-ID') : ''}</p>
+            ${c.review_notes ? `<p class="text-xs text-gray-500 mt-1"><span class="font-medium">Catatan:</span> ${c.review_notes}</p>` : ''}
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  } catch (e) {
+    document.getElementById('korLoading').innerHTML = '<span class="text-rose-500 text-sm">Gagal memuat koreksi</span>';
+    showToast('Gagal memuat koreksi: ' + e.message, 'error');
+  }
+}
+
+async function submitCorrection() {
+  const type = document.getElementById('korType').value;
+  const reason = document.getElementById('korReason').value.trim();
+  if (!reason) { showToast('Alasan koreksi wajib diisi', 'warning'); return; }
+  try {
+    const d = await apiPost('/api/v1/attendance/correction', { type, reason });
+    if (!d) return;
+    showToast('Pengajuan koreksi berhasil dikirim', 'success');
+    document.getElementById('korFormResult').className = 'hidden text-sm';
+    document.getElementById('korReason').value = '';
+    document.getElementById('korForm').classList.add('hidden');
+    await loadCorrections();
+  } catch (e) {
+    showToast('Gagal: ' + e.message, 'error');
+    document.getElementById('korFormResult').className = 'text-sm text-rose-600 mt-2';
+    document.getElementById('korFormResult').textContent = e.message;
+  }
+}
+
+// ============================================================
+// JADWAL - SCHEDULE
+// ============================================================
+async function loadSchedule() {
+  try {
+    const [clsRes, schedRes] = await Promise.all([
+      apiGet('/api/v1/classes/my').catch(() => ({ data: [] })),
+      apiGet('/api/v1/config/schedule').catch(() => ({}))
+    ]);
+    const clsData = clsRes?.data || clsRes?.classes || clsRes;
+    const kelas = Array.isArray(clsData) ? clsData[0] || {} : clsData;
+    document.getElementById('jadwalKelas').textContent = kelas.name || kelas.nama || '-';
+    document.getElementById('jadwalJurusan').textContent = kelas.major || kelas.jurusan || '-';
+    document.getElementById('jadwalWali').textContent = kelas.homeroom_teacher_name || kelas.wali || '-';
+
+    const s = schedRes?.data || schedRes;
+    if (s) {
+      document.getElementById('jadwalCiStart').textContent = s.check_in_start || '-';
+      document.getElementById('jadwalCiEnd').textContent = s.check_in_end || '-';
+      document.getElementById('jadwalCoStart').textContent = s.check_out_start || '-';
+      document.getElementById('jadwalCoEnd').textContent = s.check_out_end || '-';
+      document.getElementById('jadwalLate').textContent = (s.late_threshold_minutes || '30') + ' menit';
+    }
+  } catch (e) {
+    showToast('Gagal memuat jadwal: ' + e.message, 'error');
+  }
+}
+
+// ============================================================
+// PROFIL - PROFILE & SETTINGS
+// ============================================================
+async function loadProfile() {
+  try {
+    const d = await apiGet('/api/v1/auth/me');
+    if (!d) return;
+    const u = d.data || d;
+    document.getElementById('profilNama').textContent = u.nama || u.name || '-';
+    document.getElementById('profilNis').textContent = 'NIS: ' + (u.nis || '-');
+    document.getElementById('profilKelas').textContent = u.class_name || u.kelas || '-';
+    document.getElementById('profilEmail').textContent = u.email || '-';
+    document.getElementById('profilPhone').textContent = u.phone || '-';
+    document.getElementById('profilSekolah').textContent = u.school_name || '-';
+    document.getElementById('profilTanggal').textContent = u.created_at ? new Date(u.created_at).toLocaleDateString('id-ID') : '-';
+  } catch (e) {
+    showToast('Gagal memuat profil: ' + e.message, 'error');
+  }
+}
+
+async function changePassword() {
+  const oldPw = document.getElementById('pwOld').value;
+  const newPw = document.getElementById('pwNew').value;
+  const confirmPw = document.getElementById('pwConfirm').value;
+  const resultEl = document.getElementById('pwResult');
+
+  if (!oldPw || !newPw || !confirmPw) {
+    resultEl.className = 'text-sm text-rose-600';
+    resultEl.textContent = 'Semua field wajib diisi';
+    resultEl.classList.remove('hidden');
+    return;
+  }
+  if (newPw.length < 8) {
+    resultEl.className = 'text-sm text-rose-600';
+    resultEl.textContent = 'Password minimal 8 karakter';
+    resultEl.classList.remove('hidden');
+    return;
+  }
+  if (newPw !== confirmPw) {
+    resultEl.className = 'text-sm text-rose-600';
+    resultEl.textContent = 'Password baru tidak cocok';
+    resultEl.classList.remove('hidden');
+    return;
+  }
+
+  try {
+    const d = await apiPost('/api/v1/auth/change-password', { oldPassword: oldPw, newPassword: newPw });
+    if (!d) return;
+    showToast('Password berhasil diubah! Silakan login ulang.', 'success');
+    resultEl.className = 'text-sm text-emerald-600';
+    resultEl.textContent = 'Password berhasil diubah. Anda akan logout...';
+    resultEl.classList.remove('hidden');
+    document.getElementById('pwOld').value = '';
+    document.getElementById('pwNew').value = '';
+    document.getElementById('pwConfirm').value = '';
+    setTimeout(() => handleLogout(), 2000);
+  } catch (e) {
+    resultEl.className = 'text-sm text-rose-600';
+    resultEl.textContent = e.message;
+    resultEl.classList.remove('hidden');
+  }
+}
+
+// ============================================================
+// NOTIFIKASI - NOTIFICATIONS CENTER
+// ============================================================
+async function loadNotifList() {
+  try {
+    document.getElementById('notifLoading').classList.remove('hidden');
+    document.getElementById('notifList').innerHTML = '';
+    document.getElementById('notifEmpty').classList.add('hidden');
+    const d = await apiGet('/api/v1/notifications');
+    if (!d) return;
+    const list = d.data || d.notifications || d;
+    if (!Array.isArray(list) || list.length === 0) {
+      document.getElementById('notifLoading').classList.add('hidden');
+      document.getElementById('notifEmpty').classList.remove('hidden');
+      return;
+    }
+    document.getElementById('notifLoading').classList.add('hidden');
+    document.getElementById('notifList').innerHTML = list.map(n => {
+      const isRead = n.is_read === 1;
+      const iconMap = { attendance: 'fa-fingerprint', reminder: 'fa-bell', correction: 'fa-pen', broadcast: 'fa-bullhorn', system: 'fa-cog' };
+      const colorMap = { attendance: 'text-indigo-600 bg-indigo-50', reminder: 'text-amber-600 bg-amber-50', correction: 'text-blue-600 bg-blue-50', broadcast: 'text-purple-600 bg-purple-50', system: 'text-gray-600 bg-gray-50' };
+      const icon = iconMap[n.type] || 'fa-bell';
+      const color = colorMap[n.type] || 'text-gray-600 bg-gray-50';
+      return `<div onclick="markNotifRead(${n.id}, this)" class="notification-item ${isRead ? 'read' : 'unread'} flex items-start gap-3 p-4 rounded-xl transition">
+        <div class="w-8 h-8 rounded-lg ${color} flex items-center justify-center flex-shrink-0"><i class="fas ${icon} text-sm"></i></div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-medium text-gray-800">${n.title || n.message || ''}</p>
+          <p class="text-xs text-gray-500 mt-0.5">${n.body || ''}</p>
+          <p class="text-xs text-gray-400 mt-1">${n.created_at ? new Date(n.created_at).toLocaleString('id-ID') : ''}</p>
+        </div>
+        ${!isRead ? '<span class="w-2 h-2 bg-indigo-600 rounded-full mt-2 flex-shrink-0"></span>' : ''}
+      </div>`;
+    }).join('');
+    // update badge
+    const unreadCount = list.filter(n => n.is_read === 0).length;
+    updateNotifBadge(unreadCount);
+  } catch (e) {
+    document.getElementById('notifLoading').innerHTML = '<span class="text-rose-500 text-sm">Gagal memuat notifikasi</span>';
+  }
+}
+
+async function markNotifRead(id, el) {
+  try {
+    await apiPut(`/api/v1/notifications/${id}/read`, {});
+    el.classList.remove('unread');
+    el.classList.add('read');
+    const dot = el.querySelector('span:last-child');
+    if (dot) dot.remove();
+    // update badge
+    const badge = document.getElementById('notifBadge');
+    const current = parseInt(badge.textContent) || 0;
+    if (current > 1) badge.textContent = current - 1;
+    else badge.classList.add('hidden');
+  } catch (e) { /* ignore */ }
+}
+
+async function markAllRead() {
+  try {
+    await apiPut('/api/v1/notifications/read-all', {});
+    document.querySelectorAll('#notifList .notification-item').forEach(el => {
+      el.classList.remove('unread');
+      el.classList.add('read');
+      const dot = el.querySelector('span:last-child');
+      if (dot) dot.remove();
+    });
+    document.getElementById('notifBadge').classList.add('hidden');
+    showToast('Semua notifikasi ditandai dibaca', 'success');
+  } catch (e) {
+    showToast('Gagal: ' + e.message, 'error');
+  }
+}
+
+function updateNotifBadge(count) {
+  const badge = document.getElementById('notifBadge');
+  if (count > 0) { badge.textContent = count; badge.classList.remove('hidden'); }
+  else { badge.classList.add('hidden'); }
+}
+
+// ============================================================
+// QR SCANNER
+// ============================================================
+let qrScannerInstance = null;
+let isQrScanning = false;
+
+async function toggleQrScanner() {
+  if (isQrScanning) { stopQrScanner(); return; }
+  const btn = document.getElementById('btnStartQr');
+  btn.disabled = true;
+  btn.querySelector('span').textContent = 'Membuka kamera...';
+  try {
+    qrScannerInstance = new Html5Qrcode('qrScanner');
+    await qrScannerInstance.start(
+      { facingMode: 'environment' },
+      { fps: 10, qrbox: { width: 250, height: 250 } },
+      onQrScanSuccess,
+      () => {}
+    );
+    isQrScanning = true;
+    btn.querySelector('i').className = 'fas fa-circle-stop mr-1';
+    btn.querySelector('span').textContent = 'Stop Scan';
+    btn.disabled = false;
+  } catch (e) {
+    showToast('Gagal membuka kamera QR: ' + e.message, 'error');
+    btn.disabled = false;
+    btn.querySelector('span').textContent = 'Mulai Scan';
+  }
+}
+
+function stopQrScanner() {
+  if (qrScannerInstance) {
+    try { qrScannerInstance.stop(); } catch(e) {}
+    qrScannerInstance = null;
+  }
+  isQrScanning = false;
+  const btn = document.getElementById('btnStartQr');
+  if (btn) {
+    btn.querySelector('i').className = 'fas fa-camera mr-1';
+    btn.querySelector('span').textContent = 'Mulai Scan';
+  }
+}
+
+async function onQrScanSuccess(decodedText) {
+  if (!isQrScanning) return;
+  const qrToken = decodedText.trim().toUpperCase();
+  stopQrScanner();
+
+  if (!STATE.gpsLocation && !STATE.gpsSimulator) {
+    showToast('Lokasi belum tersedia. Tunggu GPS aktif.', 'warning');
+    return;
+  }
+
+  const gps = STATE.gpsSimulator
+    ? { lat: STATE.simLat, lon: STATE.simLon, acc: 10 }
+    : STATE.gpsLocation;
+
+  try {
+    const res = await fetch('/api/absen', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        studentId: STATE.user?.nis || STATE.user?.id,
+        studentName: STATE.user?.name || STATE.user?.nama,
+        qrToken,
+        lat: gps.lat,
+        lon: gps.lon
+      })
+    });
+    const result = await res.json();
+    if (result.success) {
+      showToast('Absensi QR berhasil!', 'success');
+      document.getElementById('qrResult').className = 'hidden mt-3 p-3 rounded-xl text-sm result-card success';
+      document.getElementById('qrResult').innerHTML = `<div class="flex items-center gap-2"><i class="fas fa-circle-check text-emerald-600"></i><span>${result.message} - Jarak: ${result.distance}m</span></div>`;
+      document.getElementById('qrResult').classList.remove('hidden');
+      await loadToday();
+    } else {
+      showToast(result.message, 'error');
+      document.getElementById('qrResult').className = 'hidden mt-3 p-3 rounded-xl text-sm result-card error';
+      document.getElementById('qrResult').innerHTML = `<div class="flex items-center gap-2"><i class="fas fa-circle-xmark text-rose-600"></i><span>${result.message}</span></div>`;
+      document.getElementById('qrResult').classList.remove('hidden');
+    }
+  } catch (e) {
+    showToast('Gagal absen QR: ' + e.message, 'error');
+  }
+}
+
+// ============================================================
+// LOGOUT
+// ============================================================
+function handleLogout() {
+  if (STATE.socket) STATE.socket.disconnect();
+  if (STATE.gpsWatcher) navigator.geolocation.clearWatch(STATE.gpsWatcher);
+  if (isQrScanning) stopQrScanner();
+  localStorage.removeItem('token');
+  window.location.href = '/login.html';
+}
+
+// ============================================================
+// LOAD TODAY ON ABSEN VIEW
+// ============================================================
+const origShowView = showView;
+showView = function(view) {
+  origShowView(view);
+  if (view === 'absen') {
+    loadToday();
+    updateGpsDisplay();
+  }
+};
+</script>
+</body>
+</html>

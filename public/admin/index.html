@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard - Absensi Siswa</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .tab-active { border-bottom: 2px solid #2563eb; color: #2563eb; font-weight: 600; }
+    .stat-card:hover { transform: translateY(-2px); box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); }
+    .modal-bg { background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); }
+    .leaflet-container { border-radius: 0.75rem; }
+    .toast { animation: slideIn 0.3s ease, fadeOut 0.3s ease 4.7s forwards; }
+    @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    @keyframes fadeOut { to { transform: translateX(100%); opacity: 0; } }
+    .skeleton { background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    .pulse-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    .drag-over { border-color: #3b82f6 !important; background: #eff6ff; }
+    [x-cloak] { display: none !important; }
+  </style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+
+<div id="app">
+  <nav class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex justify-between h-16">
+        <div class="flex items-center">
+          <i class="fas fa-graduation-cap text-blue-600 text-2xl mr-3"></i>
+          <span class="text-xl font-bold text-gray-800">Absensi Siswa</span>
+          <span class="ml-3 px-2 py-0.5 text-xs font-medium bg-blue-100 text-blue-800 rounded-full">Admin</span>
+        </div>
+        <div class="flex items-center space-x-4">
+          <div class="flex items-center text-sm text-gray-600">
+            <i class="fas fa-building mr-2 text-gray-400"></i>
+            <span id="schoolName">-</span>
+          </div>
+          <div class="relative">
+            <button onclick="toggleDropdown('userDropdown')" class="flex items-center space-x-2 text-sm focus:outline-none p-2 rounded-lg hover:bg-gray-100">
+              <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-medium text-sm" id="avatarInitial">A</div>
+              <span class="hidden sm:block font-medium text-gray-700" id="adminName">Admin</span>
+              <i class="fas fa-chevron-down text-xs text-gray-400"></i>
+            </button>
+            <div id="userDropdown" class="hidden absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-gray-200 py-2 z-50">
+              <div class="px-4 py-2 border-b border-gray-100">
+                <p class="text-sm font-medium text-gray-900" id="dropdownName">Admin</p>
+                <p class="text-xs text-gray-500" id="dropdownEmail">admin@school.com</p>
+                <p class="text-xs text-gray-400 mt-0.5" id="dropdownRole">Super Admin</p>
+              </div>
+              <button onclick="switchTab('config')" class="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center"><i class="fas fa-cog w-5 text-gray-400"></i> Pengaturan</button>
+              <div class="border-t border-gray-100"></div>
+              <button onclick="logout()" class="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center"><i class="fas fa-sign-out-alt w-5"></i> Keluar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+    <div class="flex flex-wrap gap-2 mb-6 border-b border-gray-200 pb-0">
+      <button class="tab-btn px-4 py-3 text-sm font-medium text-gray-500 hover:text-blue-600 border-b-2 border-transparent transition-all tab-active text-blue-600" data-tab="dashboard" onclick="switchTab('dashboard')">
+        <i class="fas fa-chart-pie mr-2"></i>Dashboard
+      </button>
+      <button class="tab-btn px-4 py-3 text-sm font-medium text-gray-500 hover:text-blue-600 border-b-2 border-transparent transition-all" data-tab="users" onclick="switchTab('users')">
+        <i class="fas fa-users mr-2"></i>Pengguna
+      </button>
+      <button class="tab-btn px-4 py-3 text-sm font-medium text-gray-500 hover:text-blue-600 border-b-2 border-transparent transition-all" data-tab="config" onclick="switchTab('config')">
+        <i class="fas fa-cog mr-2"></i>Konfigurasi
+      </button>
+      <button class="tab-btn px-4 py-3 text-sm font-medium text-gray-500 hover:text-blue-600 border-b-2 border-transparent transition-all" data-tab="reports" onclick="switchTab('reports')">
+        <i class="fas fa-file-alt mr-2"></i>Laporan
+      </button>
+      <button class="tab-btn px-4 py-3 text-sm font-medium text-gray-500 hover:text-blue-600 border-b-2 border-transparent transition-all" data-tab="audit" onclick="switchTab('audit')">
+        <i class="fas fa-history mr-2"></i>Audit Trail
+      </button>
+    </div>
+
+    <div id="loadingOverlay" class="fixed inset-0 bg-white z-50 flex items-center justify-center">
+      <div class="text-center">
+        <i class="fas fa-spinner fa-spin text-blue-600 text-4xl mb-4"></i>
+        <p class="text-gray-500 text-sm">Memuat dashboard...</p>
+      </div>
+    </div>
+
+    <div id="tab-content">
+
+      <!-- TAB DASHBOARD -->
+      <div id="tab-dashboard" class="tab-panel">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
+          <div class="stat-card bg-white rounded-xl p-4 shadow-sm border border-gray-100 transition-all cursor-default">
+            <div class="flex items-center justify-between">
+              <div><p class="text-xs font-medium text-gray-500 uppercase tracking-wider">Total Siswa</p><p class="text-2xl font-bold text-gray-800 mt-1" id="statTotalSiswa">0</p></div>
+              <div class="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center"><i class="fas fa-user-graduate text-blue-500"></i></div>
+            </div>
+          </div>
+          <div class="stat-card bg-white rounded-xl p-4 shadow-sm border border-gray-100 transition-all cursor-default">
+            <div class="flex items-center justify-between">
+              <div><p class="text-xs font-medium text-gray-500 uppercase tracking-wider">Total Guru</p><p class="text-2xl font-bold text-gray-800 mt-1" id="statTotalGuru">0</p></div>
+              <div class="w-10 h-10 rounded-lg bg-green-50 flex items-center justify-center"><i class="fas fa-chalkboard-teacher text-green-500"></i></div>
+            </div>
+          </div>
+          <div class="stat-card bg-white rounded-xl p-4 shadow-sm border border-gray-100 transition-all cursor-default">
+            <div class="flex items-center justify-between">
+              <div><p class="text-xs font-medium text-gray-500 uppercase tracking-wider">Total Kelas</p><p class="text-2xl font-bold text-gray-800 mt-1" id="statTotalKelas">0</p></div>
+              <div class="w-10 h-10 rounded-lg bg-purple-50 flex items-center justify-center"><i class="fas fa-school text-purple-500"></i></div>
+            </div>
+          </div>
+          <div class="stat-card bg-white rounded-xl p-4 shadow-sm border border-gray-100 transition-all cursor-default">
+            <div class="flex items-center justify-between">
+              <div><p class="text-xs font-medium text-gray-500 uppercase tracking-wider">Hadir Hari Ini</p><p class="text-2xl font-bold text-green-600 mt-1" id="statHadir">0</p></div>
+              <div class="w-10 h-10 rounded-lg bg-green-50 flex items-center justify-center"><i class="fas fa-check-circle text-green-500"></i></div>
+            </div>
+          </div>
+          <div class="stat-card bg-white rounded-xl p-4 shadow-sm border border-gray-100 transition-all cursor-default">
+            <div class="flex items-center justify-between">
+              <div><p class="text-xs font-medium text-gray-500 uppercase tracking-wider">Terlambat</p><p class="text-2xl font-bold text-orange-600 mt-1" id="statTerlambat">0</p></div>
+              <div class="w-10 h-10 rounded-lg bg-orange-50 flex items-center justify-center"><i class="fas fa-clock text-orange-500"></i></div>
+            </div>
+          </div>
+          <div class="stat-card bg-white rounded-xl p-4 shadow-sm border border-gray-100 transition-all cursor-default">
+            <div class="flex items-center justify-between">
+              <div><p class="text-xs font-medium text-gray-500 uppercase tracking-wider">Belum Absen</p><p class="text-2xl font-bold text-red-600 mt-1" id="statAlpha">0</p></div>
+              <div class="w-10 h-10 rounded-lg bg-red-50 flex items-center justify-center"><i class="fas fa-times-circle text-red-500"></i></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- QR Code Card -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5 mb-6">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-semibold text-gray-800"><i class="fas fa-qrcode text-indigo-500 mr-2"></i>QR Code Absensi</h3>
+            <span class="text-xs text-gray-400">Scan untuk absen</span>
+          </div>
+          <div class="flex flex-col sm:flex-row items-center gap-6">
+            <div id="qrCodeDisplay" class="bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
+              <img id="qrCodeImg" src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=LOADING" alt="QR Code" class="w-48 h-48">
+            </div>
+            <div class="flex-1 text-center sm:text-left">
+              <p class="text-sm text-gray-500 mb-2">Token saat ini:</p>
+              <p id="currentTokenDisplay" class="text-lg font-mono font-bold text-indigo-600 bg-indigo-50 px-4 py-2 rounded-lg inline-block">-</p>
+              <p class="text-xs text-gray-400 mt-3"><i class="fas fa-sync mr-1"></i> Token diganti otomatis setiap 10 detik</p>
+              <p class="text-xs text-gray-400">Siswa scan QR Code ini dari halaman absen siswa</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+          <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+            <div class="flex items-center justify-between mb-4">
+              <h3 class="font-semibold text-gray-800"><i class="fas fa-chart-line text-blue-500 mr-2"></i>Tren Kehadiran</h3>
+              <div class="flex space-x-2">
+                <button onclick="loadTrend('7')" class="px-3 py-1 text-xs rounded-lg border border-gray-200 hover:bg-gray-50 trend-btn">7H</button>
+                <button onclick="loadTrend('30')" class="px-3 py-1 text-xs rounded-lg bg-blue-600 text-white border border-blue-600 trend-btn">30H</button>
+                <button onclick="loadTrend('90')" class="px-3 py-1 text-xs rounded-lg border border-gray-200 hover:bg-gray-50 trend-btn">90H</button>
+              </div>
+            </div>
+            <canvas id="trendChart" height="220"></canvas>
+          </div>
+          <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+            <h3 class="font-semibold text-gray-800 mb-4"><i class="fas fa-shield-alt text-red-500 mr-2"></i>Peringatan Keamanan</h3>
+            <div id="securityAlerts" class="space-y-3">
+              <div class="text-center py-8 text-gray-400 text-sm"><i class="fas fa-check-circle text-green-400 text-2xl mb-2 block"></i>Tidak ada peringatan</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-semibold text-gray-800"><i class="fas fa-bolt text-yellow-500 mr-2"></i>Kehadiran Hari Ini</h3>
+            <span class="flex items-center text-xs text-green-600"><span class="pulse-dot bg-green-500 mr-2"></span>Live</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead><tr class="border-b border-gray-100 text-left text-xs text-gray-500 uppercase">
+                <th class="pb-3 pr-4">NIS</th><th class="pb-3 pr-4">Nama</th><th class="pb-3 pr-4">Kelas</th><th class="pb-3 pr-4">Jam Masuk</th><th class="pb-3 pr-4">Jam Pulang</th><th class="pb-3 pr-4">Status</th>
+              </tr></thead>
+              <tbody id="realtimeAttendanceTable"><tr><td colspan="6" class="text-center py-8 text-gray-400 text-sm">Memuat data...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB USERS -->
+      <div id="tab-users" class="tab-panel hidden">
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <h3 class="font-semibold text-gray-800"><i class="fas fa-users text-blue-500 mr-2"></i>Manajemen Pengguna</h3>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="openBulkImport()" class="px-3 py-2 text-xs font-medium rounded-lg border border-gray-200 hover:bg-gray-50"><i class="fas fa-upload mr-1"></i>Import</button>
+              <button onclick="exportUsers()" class="px-3 py-2 text-xs font-medium rounded-lg border border-gray-200 hover:bg-gray-50"><i class="fas fa-download mr-1"></i>Export</button>
+              <button onclick="openAddUserModal()" class="px-4 py-2 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"><i class="fas fa-plus mr-1"></i>Tambah Pengguna</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 mb-4">
+            <div class="relative flex-1 min-w-[200px]">
+              <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm"></i>
+              <input type="text" id="userSearch" oninput="debounce(loadUsers,300)()" placeholder="Cari nama, email, NIS..." class="w-full pl-9 pr-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none">
+            </div>
+            <select id="roleFilter" onchange="loadUsers()" class="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+              <option value="">Semua Role</option>
+              <option value="student">Siswa</option>
+              <option value="teacher">Guru</option>
+              <option value="school_admin">Admin Sekolah</option>
+              <option value="super_admin">Super Admin</option>
+            </select>
+            <select id="classFilter" onchange="loadUsers()" class="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+              <option value="">Semua Kelas</option>
+            </select>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead><tr class="border-b border-gray-100 text-left text-xs text-gray-500 uppercase">
+                <th class="pb-3 pr-4">Nama</th><th class="pb-3 pr-4">Email</th><th class="pb-3 pr-4">NIS/NIP</th><th class="pb-3 pr-4">Role</th><th class="pb-3 pr-4">Kelas</th><th class="pb-3 pr-4">Status</th><th class="pb-3 pr-4">Aksi</th>
+              </tr></thead>
+              <tbody id="usersTableBody"><tr><td colspan="7" class="text-center py-8 text-gray-400 text-sm"><i class="fas fa-spinner fa-spin mr-2"></i>Memuat...</td></tr></tbody>
+            </table>
+          </div>
+          <div id="usersPagination" class="flex items-center justify-between mt-4 pt-4 border-t border-gray-100">
+            <span class="text-xs text-gray-500" id="usersInfo">0 data</span>
+            <div class="flex gap-1" id="usersPageButtons"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB CONFIG -->
+      <div id="tab-config" class="tab-panel hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+            <h3 class="font-semibold text-gray-800 mb-4"><i class="fas fa-school text-blue-500 mr-2"></i>Informasi Sekolah</h3>
+            <div class="space-y-3">
+              <div><label class="block text-xs font-medium text-gray-500 mb-1">Nama Sekolah</label><input type="text" id="schoolNameInput" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></div>
+              <div><label class="block text-xs font-medium text-gray-500 mb-1">Alamat</label><textarea id="schoolAddress" rows="2" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></textarea></div>
+              <button onclick="saveSchool()" class="px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"><i class="fas fa-save mr-1"></i>Simpan</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+            <h3 class="font-semibold text-gray-800 mb-4"><i class="fas fa-map-marker-alt text-red-500 mr-2"></i>Geofence</h3>
+            <p class="text-xs text-gray-500 mb-2">Klik peta untuk mengubah titik pusat.</p>
+            <div id="geofenceMap" style="height:250px;border-radius:0.75rem;z-index:1;"></div>
+            <div class="mt-3">
+              <label class="block text-xs font-medium text-gray-500 mb-1">Radius: <span id="radiusValue">100</span> meter</label>
+              <input type="range" id="radiusSlider" min="10" max="1000" value="100" oninput="updateRadius(this.value)" class="w-full">
+            </div>
+            <div class="grid grid-cols-2 gap-3 mt-3">
+              <div><label class="block text-xs font-medium text-gray-500 mb-1">Latitude</label><input type="text" id="geoLat" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-gray-50" readonly></div>
+              <div><label class="block text-xs font-medium text-gray-500 mb-1">Longitude</label><input type="text" id="geoLng" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg bg-gray-50" readonly></div>
+            </div>
+            <button onclick="saveGeofence()" class="mt-3 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"><i class="fas fa-save mr-1"></i>Simpan Geofence</button>
+          </div>
+
+          <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+            <h3 class="font-semibold text-gray-800 mb-4"><i class="fas fa-clock text-green-500 mr-2"></i>Jadwal Absensi</h3>
+            <div class="grid grid-cols-2 gap-3">
+              <div><label class="block text-xs font-medium text-gray-500 mb-1">Check-in Mulai</label><input type="time" id="checkinStart" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></div>
+              <div><label class="block text-xs font-medium text-gray-500 mb-1">Check-in Selesai</label><input type="time" id="checkinEnd" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></div>
+              <div><label class="block text-xs font-medium text-gray-500 mb-1">Check-out Mulai</label><input type="time" id="checkoutStart" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></div>
+              <div><label class="block text-xs font-medium text-gray-500 mb-1">Check-out Selesai</label><input type="time" id="checkoutEnd" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></div>
+            </div>
+            <div class="mt-3">
+              <label class="block text-xs font-medium text-gray-500 mb-1">Batas Terlambat (menit)</label>
+              <input type="number" id="lateThreshold" min="0" max="120" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+            </div>
+            <button onclick="saveSchedule()" class="mt-3 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"><i class="fas fa-save mr-1"></i>Simpan Jadwal</button>
+          </div>
+
+          <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+            <h3 class="font-semibold text-gray-800 mb-4"><i class="fas fa-sliders-h text-purple-500 mr-2"></i>Pengaturan Lainnya</h3>
+            <div class="space-y-4">
+              <div>
+                <label class="block text-xs font-medium text-gray-500 mb-1">Threshold Face Recognition: <span id="faceThresholdLabel">95</span>%</label>
+                <input type="range" id="faceThreshold" min="90" max="99" value="95" oninput="document.getElementById('faceThresholdLabel').textContent=this.value" class="w-full">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-500 mb-1">Akurasi GPS Minimum (meter)</label>
+                <input type="number" id="gpsAccuracy" min="1" max="100" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div><label class="block text-xs font-medium text-gray-500 mb-1">Max Login Attempts</label><input type="number" id="maxLoginAttempts" min="1" max="10" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></div>
+                <div><label class="block text-xs font-medium text-gray-500 mb-1">Session Timeout (menit)</label><input type="number" id="sessionTimeout" min="5" max="480" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></div>
+              </div>
+            </div>
+            <button onclick="saveConfig()" class="mt-4 px-4 py-2 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700"><i class="fas fa-save mr-1"></i>Simpan</button>
+          </div>
+        </div>
+
+        <div class="mt-6 bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+          <h3 class="font-semibold text-gray-800 mb-4"><i class="fas fa-layer-group text-indigo-500 mr-2"></i>Manajemen Kelas</h3>
+          <div class="flex gap-3 mb-4">
+            <input type="text" id="newClassName" placeholder="Nama kelas baru..." class="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+            <button onclick="createClass()" class="px-4 py-2 text-sm font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700"><i class="fas fa-plus mr-1"></i>Tambah Kelas</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead><tr class="border-b border-gray-100 text-left text-xs text-gray-500 uppercase">
+                <th class="pb-3 pr-4">Nama Kelas</th><th class="pb-3 pr-4">Jurusan</th><th class="pb-3 pr-4">Jumlah Siswa</th><th class="pb-3 pr-4">Wali Kelas</th><th class="pb-3 pr-4">Aksi</th>
+              </tr></thead>
+              <tbody id="classesTableBody"><tr><td colspan="5" class="text-center py-8 text-gray-400 text-sm">Memuat...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB REPORTS -->
+      <div id="tab-reports" class="tab-panel hidden">
+        <div class="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6">
+          <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+            <h3 class="font-semibold text-gray-800 mb-4"><i class="fas fa-calendar-day text-blue-500 mr-2"></i>Ringkasan Harian</h3>
+            <div class="space-y-3">
+              <div><label class="block text-xs font-medium text-gray-500 mb-1">Tanggal</label><input type="date" id="reportDate" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></div>
+              <div id="dailySummary" class="space-y-2">
+                <div class="flex justify-between text-sm"><span>Hadir</span><span class="font-semibold text-green-600" id="dailyHadir">0</span></div>
+                <div class="flex justify-between text-sm"><span>Terlambat</span><span class="font-semibold text-orange-600" id="dailyTerlambat">0</span></div>
+                <div class="flex justify-between text-sm"><span>Total Siswa</span><span class="font-semibold" id="dailyTotal">0</span></div>
+                <div class="border-t pt-2 flex justify-between text-sm font-bold"><span>% Kehadiran</span><span id="dailyPct">0%</span></div>
+              </div>
+              <button onclick="loadDailyReport()" class="w-full px-3 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700"><i class="fas fa-sync mr-1"></i>Muat</button>
+            </div>
+          </div>
+
+          <div class="xl:col-span-2 bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <h3 class="font-semibold text-gray-800"><i class="fas fa-calendar-alt text-blue-500 mr-2"></i>Laporan Bulanan</h3>
+              <div class="flex items-center gap-2">
+                <select id="reportMonth" class="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></select>
+                <select id="reportYear" class="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></select>
+                <button onclick="loadMonthlyReport()" class="px-3 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700"><i class="fas fa-sync mr-1"></i></button>
+                <button onclick="exportReport()" class="px-3 py-2 text-sm rounded-lg border border-gray-200 hover:bg-gray-50"><i class="fas fa-download mr-1"></i>CSV</button>
+              </div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="min-w-full text-sm">
+                <thead><tr class="border-b border-gray-100 text-left text-xs text-gray-500 uppercase">
+                  <th class="pb-3 pr-4">Tanggal</th><th class="pb-3 pr-4">Check-in</th><th class="pb-3 pr-4">Terlambat</th><th class="pb-3 pr-4">Rata-rata Jarak</th>
+                </tr></thead>
+                <tbody id="monthlyReportBody"><tr><td colspan="4" class="text-center py-8 text-gray-400 text-sm">Pilih bulan dan klik muat</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 class="font-semibold text-gray-800"><i class="fas fa-search text-blue-500 mr-2"></i>Detail Absensi Siswa</h3>
+            <div class="flex items-center gap-2">
+              <input type="text" id="studentSearchReport" placeholder="Cari NIS atau Nama..." class="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none w-48">
+              <select id="reportClassFilter" class="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"><option value="">Semua Kelas</option></select>
+              <input type="month" id="reportMonthFilter" class="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+              <button onclick="loadSummaryReport()" class="px-3 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700"><i class="fas fa-search mr-1"></i>Cari</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead><tr class="border-b border-gray-100 text-left text-xs text-gray-500 uppercase">
+                <th class="pb-3 pr-4">NIS</th><th class="pb-3 pr-4">Nama</th><th class="pb-3 pr-4">Kelas</th><th class="pb-3 pr-4">Status Hari Ini</th><th class="pb-3 pr-4">Jam Masuk</th><th class="pb-3 pr-4">Jam Pulang</th><th class="pb-3 pr-4">Jarak (m)</th>
+              </tr></thead>
+              <tbody id="summaryReportBody"><tr><td colspan="7" class="text-center py-8 text-gray-400 text-sm">Gunakan filter untuk mencari</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB AUDIT -->
+      <div id="tab-audit" class="tab-panel hidden">
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <h3 class="font-semibold text-gray-800"><i class="fas fa-history text-blue-500 mr-2"></i>Audit Trail</h3>
+            <button onclick="exportAudit()" class="px-3 py-2 text-sm rounded-lg border border-gray-200 hover:bg-gray-50"><i class="fas fa-download mr-1"></i>Export CSV</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 mb-4">
+            <input type="text" id="auditSearch" placeholder="Cari aksi..." class="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none w-32">
+            <input type="date" id="auditDateFrom" class="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+            <input type="date" id="auditDateTo" class="px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+            <button onclick="loadAudit()" class="px-3 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700"><i class="fas fa-filter mr-1"></i>Filter</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-sm">
+              <thead><tr class="border-b border-gray-100 text-left text-xs text-gray-500 uppercase">
+                <th class="pb-3 pr-4">Waktu</th><th class="pb-3 pr-4">User</th><th class="pb-3 pr-4">Aksi</th><th class="pb-3 pr-4">Detail</th><th class="pb-3 pr-4">IP</th>
+              </tr></thead>
+              <tbody id="auditTableBody"><tr><td colspan="5" class="text-center py-8 text-gray-400 text-sm"><i class="fas fa-spinner fa-spin mr-2"></i>Memuat...</td></tr></tbody>
+            </table>
+          </div>
+          <div id="auditPagination" class="flex items-center justify-between mt-4 pt-4 border-t border-gray-100">
+            <span class="text-xs text-gray-500" id="auditInfo">0 data</span>
+            <div class="flex gap-1" id="auditPageButtons"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: User Form -->
+<div id="userModal" class="fixed inset-0 modal-bg hidden z-50 flex items-center justify-center p-4" onclick="if(event.target===this)closeModal('userModal')">
+  <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+    <div class="flex items-center justify-between p-5 border-b border-gray-100">
+      <h3 class="text-lg font-semibold text-gray-800" id="userModalTitle">Tambah Pengguna</h3>
+      <button onclick="closeModal('userModal')" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="p-5 space-y-4">
+      <input type="hidden" id="editUserId">
+      <div><label class="block text-xs font-medium text-gray-500 mb-1">Nama Lengkap</label><input type="text" id="formFullName" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></div>
+      <div><label class="block text-xs font-medium text-gray-500 mb-1">Email</label><input type="email" id="formEmail" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><label class="block text-xs font-medium text-gray-500 mb-1">NIS / NIP</label><input type="text" id="formNis" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"></div>
+        <div><label class="block text-xs font-medium text-gray-500 mb-1">Role</label><select id="formRole" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+          <option value="student">Siswa</option><option value="teacher">Guru</option><option value="school_admin">Admin Sekolah</option><option value="super_admin">Super Admin</option>
+        </select></div>
+      </div>
+      <div id="formClassGroup"><label class="block text-xs font-medium text-gray-500 mb-1">Kelas</label><select id="formClass" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none"><option value="">-</option></select></div>
+      <div id="formPasswordGroup">
+        <label class="block text-xs font-medium text-gray-500 mb-1">Password <span id="passwordHint" class="text-gray-400 font-normal hidden">(biarkan kosong jika tidak diubah)</span></label>
+        <input type="password" id="formPassword" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none">
+      </div>
+    </div>
+    <div class="flex justify-end gap-3 p-5 border-t border-gray-100 bg-gray-50 rounded-b-2xl">
+      <button onclick="closeModal('userModal')" class="px-4 py-2 text-sm rounded-lg border border-gray-200 hover:bg-gray-50">Batal</button>
+      <button onclick="saveUser()" class="px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700"><i class="fas fa-save mr-1"></i>Simpan</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Delete -->
+<div id="deleteModal" class="fixed inset-0 modal-bg hidden z-50 flex items-center justify-center p-4" onclick="if(event.target===this)closeModal('deleteModal')">
+  <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 text-center">
+    <div class="w-14 h-14 mx-auto rounded-full bg-red-100 flex items-center justify-center mb-4"><i class="fas fa-exclamation-triangle text-red-500 text-xl"></i></div>
+    <h3 class="text-lg font-semibold text-gray-800 mb-2">Konfirmasi</h3>
+    <p class="text-sm text-gray-600 mb-6" id="deleteMessage">Apakah Anda yakin ingin menonaktifkan pengguna ini?</p>
+    <div class="flex justify-center gap-3">
+      <button onclick="closeModal('deleteModal')" class="px-4 py-2 text-sm rounded-lg border border-gray-200 hover:bg-gray-50">Batal</button>
+      <button id="deleteConfirmBtn" onclick="confirmDelete()" class="px-4 py-2 text-sm rounded-lg bg-red-600 text-white hover:bg-red-700">Ya, Nonaktifkan</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Import -->
+<div id="importModal" class="fixed inset-0 modal-bg hidden z-50 flex items-center justify-center p-4" onclick="if(event.target===this)closeModal('importModal')">
+  <div class="bg-white rounded-2xl shadow-xl w-full max-w-lg">
+    <div class="flex items-center justify-between p-5 border-b border-gray-100">
+      <h3 class="text-lg font-semibold text-gray-800">Import Pengguna</h3>
+      <button onclick="closeModal('importModal')" class="text-gray-400 hover:text-gray-600"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="p-5 space-y-4">
+      <p class="text-sm text-gray-600">Upload file JSON dengan format array: [{name, email, nis, role, class_id}]</p>
+      <div id="dropZone" class="border-2 border-dashed border-gray-300 rounded-xl p-8 text-center hover:border-blue-400 transition cursor-pointer" onclick="document.getElementById('fileInput').click()">
+        <i class="fas fa-cloud-upload-alt text-4xl text-gray-300 mb-3 block"></i>
+        <p class="text-sm text-gray-500">Seret file ke sini atau klik untuk memilih</p>
+      </div>
+      <input type="file" id="fileInput" accept=".json" class="hidden">
+      <div id="importPreview" class="hidden"><p class="text-sm font-medium text-gray-700" id="importFileInfo"></p></div>
+      <div id="importResult" class="hidden p-3 rounded-lg text-sm"></div>
+    </div>
+    <div class="flex justify-end gap-3 p-5 border-t border-gray-100 bg-gray-50 rounded-b-2xl">
+      <button onclick="closeModal('importModal')" class="px-4 py-2 text-sm rounded-lg border border-gray-200 hover:bg-gray-50">Tutup</button>
+      <button id="importSubmitBtn" onclick="submitImport()" class="px-4 py-2 text-sm rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50" disabled><i class="fas fa-upload mr-1"></i>Import</button>
+    </div>
+  </div>
+</div>
+
+<div id="toastContainer" class="fixed top-4 right-4 z-[100] space-y-2"></div>
+
+<script>
+const API = '/api/v1';
+const token = localStorage.getItem('token');
+const userData = JSON.parse(localStorage.getItem('user') || '{}');
+
+if (!token) { window.location.href = '/login.html'; }
+
+let trendChart = null;
+let geofenceMap = null;
+let geofenceMarker = null;
+let geofenceCircle = null;
+let currentUserId = null;
+let importData = null;
+let socket = null;
+let debounceTimer = null;
+let usersPage = 1, auditPage = 1;
+
+function debounce(fn, ms) { return function(...args) { clearTimeout(debounceTimer); debounceTimer = setTimeout(() => fn.apply(this, args), ms); }; }
+function getHeaders() { return { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }; }
+
+async function api(path, opts = {}) {
+  const res = await fetch(`${API}${path}`, { ...opts, headers: { ...getHeaders(), ...opts.headers } });
+  if (res.status === 401) { localStorage.clear(); window.location.href = '/login.html'; }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || data.error || 'Request failed');
+  return data;
+}
+
+function showToast(msg, type = 'success') {
+  const c = document.getElementById('toastContainer');
+  const colors = { success: 'bg-green-50 border-green-200 text-green-700', error: 'bg-red-50 border-red-200 text-red-700', info: 'bg-blue-50 border-blue-200 text-blue-700', warning: 'bg-orange-50 border-orange-200 text-orange-700' };
+  const icons = { success: 'fa-check-circle', error: 'fa-exclamation-circle', info: 'fa-info-circle', warning: 'fa-exclamation-triangle' };
+  const el = document.createElement('div');
+  el.className = `toast flex items-center gap-3 px-4 py-3 rounded-xl border shadow-lg text-sm ${colors[type]||colors.info}`;
+  el.innerHTML = `<i class="fas ${icons[type]||icons.info}"></i><span>${msg}</span><button onclick="this.parentElement.remove()" class="ml-2 opacity-50 hover:opacity-100"><i class="fas fa-times"></i></button>`;
+  c.appendChild(el);
+  setTimeout(() => el.remove(), 5000);
+}
+
+function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+function toggleDropdown(id) { const el=document.getElementById(id); el.classList.toggle('hidden'); }
+
+document.addEventListener('click', function(e) {
+  document.querySelectorAll('[id$="Dropdown"]').forEach(el => {
+    if (!el.contains(e.target) && !e.target.closest('button[onclick*="Dropdown"]')) el.classList.add('hidden');
+  });
+});
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('tab-active', 'text-blue-600', 'border-blue-600'));
+  document.getElementById(`tab-${tab}`).classList.remove('hidden');
+  document.querySelector(`.tab-btn[data-tab="${tab}"]`).classList.add('tab-active', 'text-blue-600', 'border-blue-600');
+  if (tab === 'dashboard') refreshDashboard();
+  if (tab === 'users') { usersPage = 1; loadUsers(); }
+  if (tab === 'config') loadConfig();
+  if (tab === 'reports') initReports();
+  if (tab === 'audit') { auditPage = 1; loadAudit(); }
+}
+
+function logout() {
+  api('/auth/logout', { method: 'POST' }).catch(()=>{});
+  localStorage.clear();
+  window.location.href = '/login.html';
+}
+
+function initApp() {
+  document.getElementById('adminName').textContent = userData.name || 'Admin';
+  document.getElementById('dropdownName').textContent = userData.name || 'Admin';
+  document.getElementById('dropdownEmail').textContent = userData.email || '';
+  document.getElementById('dropdownRole').textContent = (userData.role || '').replace(/_/g, ' ');
+  document.getElementById('avatarInitial').textContent = (userData.name||'A')[0].toUpperCase();
+  loadSchool();
+  document.getElementById('loadingOverlay').classList.add('hidden');
+  switchTab('dashboard');
+  initSocket();
+  fetchInitialToken();
+}
+
+function initSocket() {
+  try {
+    socket = io({ auth: { token }, transports: ['websocket', 'polling'] });
+    socket.on('new-attendance', () => { refreshStats(); loadRealtimeAttendance(); });
+    socket.on('token-update', (data) => {
+      const tokenVal = data.currentToken || data.token || '';
+      document.getElementById('currentTokenDisplay').textContent = tokenVal;
+      document.getElementById('qrCodeImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(tokenVal)}`;
+    });
+    socket.on('connect_error', () => {});
+  } catch(e) {}
+}
+
+// Also fetch token on load
+async function fetchInitialToken() {
+  try {
+    const d = await api('/settings');
+    const tokenVal = d.currentToken || '';
+    document.getElementById('currentTokenDisplay').textContent = tokenVal;
+    document.getElementById('qrCodeImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(tokenVal)}`;
+  } catch(e) {}
+}
+
+/* === SCHOOL === */
+async function loadSchool() {
+  try {
+    const d = await api('/schools');
+    const schools = d.data || [];
+    const school = schools[0];
+    if (school) {
+      document.getElementById('schoolName').textContent = school.name || '-';
+      document.getElementById('schoolNameInput').value = school.name || '';
+      document.getElementById('schoolAddress').value = school.address || '';
+      document.getElementById('geoLat').value = school.lat || -6.2000;
+      document.getElementById('geoLng').value = school.lon || 106.8166;
+      document.getElementById('radiusSlider').value = school.radius || 100;
+      document.getElementById('radiusValue').textContent = school.radius || 100;
+    }
+  } catch(e) {}
+}
+
+/* === DASHBOARD === */
+async function refreshDashboard() {
+  await Promise.all([refreshStats(), loadTrend('30'), loadRealtimeAttendance(), loadSecurityAlerts()]);
+}
+
+async function refreshStats() {
+  try {
+    const [uData, cData, dData] = await Promise.all([
+      api('/users?limit=1'),
+      api('/classes'),
+      api('/reports/daily')
+    ]);
+    const users = uData.data || [];
+    const totalSiswa = uData.total || 0;
+    const classes = cData.data || [];
+    const daily = dData.data || {};
+
+    const siswaCount = await api('/users?role=student&limit=1').then(r => r.total || 0).catch(()=>0);
+    const guruCount = await api('/users?role=teacher&limit=1').then(r => r.total || 0).catch(()=>0);
+
+    document.getElementById('statTotalSiswa').textContent = siswaCount;
+    document.getElementById('statTotalGuru').textContent = guruCount;
+    document.getElementById('statTotalKelas').textContent = classes.length;
+    document.getElementById('statHadir').textContent = daily.hadir || 0;
+    document.getElementById('statTerlambat').textContent = daily.terlambat || 0;
+
+    const totalSiswaAll = daily.total_students || siswaCount;
+    const hadir = (daily.hadir || 0);
+    document.getElementById('statAlpha').textContent = Math.max(0, totalSiswaAll - hadir);
+  } catch(e) {}
+}
+
+async function loadTrend(days = '30') {
+  try {
+    document.querySelectorAll('.trend-btn').forEach(b => {
+      b.classList.remove('bg-blue-600', 'text-white', 'border-blue-600');
+      if (b.textContent.trim() === days+'H') b.classList.add('bg-blue-600', 'text-white', 'border-blue-600');
+    });
+    const res = await api(`/reports/trend?days=${days}`);
+    const data = res.data || [];
+    const labels = data.map(d => {
+      const dt = new Date(d.date + 'T00:00:00');
+      return dt.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+    });
+    const hadir = data.map(d => d.total_checkins || 0);
+    const terlambat = data.map(d => d.total_late || 0);
+    if (trendChart) trendChart.destroy();
+    const ctx = document.getElementById('trendChart').getContext('2d');
+    trendChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          { label: 'Hadir', data: hadir, borderColor: '#22c55e', backgroundColor: 'rgba(34,197,94,0.1)', fill: true, tension: 0.3, pointRadius: 2 },
+          { label: 'Terlambat', data: terlambat, borderColor: '#f97316', backgroundColor: 'rgba(249,115,22,0.1)', fill: true, tension: 0.3, pointRadius: 2 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { position: 'top', labels: { boxWidth: 12, padding: 12, usePointStyle: true } } },
+        scales: {
+          x: { grid: { display: false }, ticks: { font: { size: 10 }, maxTicksLimit: 15 } },
+          y: { beginAtZero: true, grid: { color: '#f0f0f0' }, ticks: { font: { size: 10 }, stepSize: 1 } }
+        },
+        interaction: { intersect: false, mode: 'index' }
+      }
+    });
+  } catch(e) {}
+}
+
+async function loadSecurityAlerts() {
+  try {
+    const res = await api('/audit?limit=10');
+    const logs = res.data || [];
+    const container = document.getElementById('securityAlerts');
+    const alerts = logs.filter(l => /reject|fail|error|locked/i.test(l.action || ''));
+    if (!alerts.length) {
+      container.innerHTML = '<div class="text-center py-8 text-gray-400 text-sm"><i class="fas fa-check-circle text-green-400 text-2xl mb-2 block"></i>Tidak ada peringatan</div>';
+      return;
+    }
+    container.innerHTML = alerts.slice(0,5).map(l => `
+      <div class="flex items-start gap-2 p-2 rounded-lg bg-red-50 border border-red-100">
+        <i class="fas fa-exclamation-triangle text-red-400 mt-0.5"></i>
+        <div class="flex-1 min-w-0"><p class="text-xs font-medium text-red-700">${l.action || 'Peringatan'}</p><p class="text-xs text-gray-500 mt-0.5">${l.created_at ? new Date(l.created_at).toLocaleString('id-ID') : ''} ${l.ip ? '\u00b7 '+l.ip : ''}</p></div>
+      </div>`).join('');
+  } catch(e) {}
+}
+
+async function loadRealtimeAttendance() {
+  try {
+    const res = await api('/reports/summary');
+    const rows = res.data || [];
+    const tbody = document.getElementById('realtimeAttendanceTable');
+    if (!rows.length) { tbody.innerHTML = '<tr><td colspan="6" class="text-center py-8 text-gray-400 text-sm">Belum ada data hari ini</td></tr>'; return; }
+    tbody.innerHTML = rows.map(r => {
+      const cls = r.status === 'hadir' ? 'text-green-600 bg-green-50' : r.status === 'terlambat' ? 'text-orange-600 bg-orange-50' : 'text-gray-400 bg-gray-50';
+      const ico = r.status === 'hadir' ? 'fa-check-circle' : r.status === 'terlambat' ? 'fa-clock' : 'fa-minus-circle';
+      return `<tr class="border-b border-gray-50 hover:bg-gray-50 transition">
+        <td class="py-2.5 pr-4 text-xs text-gray-500">${r.nis||'-'}</td>
+        <td class="py-2.5 pr-4 font-medium text-sm">${r.name||'-'}</td>
+        <td class="py-2.5 pr-4 text-xs text-gray-500">${r.class_name||'-'}</td>
+        <td class="py-2.5 pr-4 text-xs text-gray-500">${r.checkin_time ? r.checkin_time.substring(0,5) : '-'}</td>
+        <td class="py-2.5 pr-4 text-xs text-gray-500">${r.checkout_time ? r.checkout_time.substring(0,5) : '-'}</td>
+        <td class="py-2.5 pr-4"><span class="px-2 py-0.5 rounded-full text-xs font-medium ${cls}"><i class="fas ${ico} mr-1"></i>${r.status||'Belum absen'}</span></td>
+      </tr>`;
+    }).join('');
+  } catch(e) {}
+}
+
+/* === USERS === */
+async function loadUsers() {
+  const search = document.getElementById('userSearch').value;
+  const role = document.getElementById('roleFilter').value;
+  const class_id = document.getElementById('classFilter').value;
+  const params = new URLSearchParams({ page: usersPage, limit: 20 });
+  if (search) params.set('search', search);
+  if (role) params.set('role', role);
+  if (class_id) params.set('class_id', class_id);
+
+  try {
+    const res = await api(`/users?${params}`);
+    const rows = res.data || [];
+    const total = res.total || rows.length;
+    const tbody = document.getElementById('usersTableBody');
+    if (!rows.length) { tbody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-gray-400 text-sm">Tidak ada data pengguna</td></tr>'; renderPagination('users', total, usersPage); return; }
+    const roleMap = { student: 'Siswa', teacher: 'Guru', school_admin: 'Admin Sekolah', super_admin: 'Super Admin' };
+    const roleColors = { student: 'bg-blue-50 text-blue-600', teacher: 'bg-green-50 text-green-600', school_admin: 'bg-purple-50 text-purple-600', super_admin: 'bg-red-50 text-red-600' };
+    const statusBadge = (s) => s === 'active' ? 'bg-green-50 text-green-600' : 'bg-red-50 text-red-600';
+    const statusText = (s) => s === 'active' ? 'Aktif' : (s || 'Nonaktif');
+    tbody.innerHTML = rows.map(u => `<tr class="border-b border-gray-50 hover:bg-gray-50 transition">
+      <td class="py-3 pr-4"><div class="flex items-center gap-2"><div class="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center text-xs font-medium text-gray-600">${(u.name||'?')[0].toUpperCase()}</div><span class="font-medium text-gray-800">${u.name||'-'}</span></div></td>
+      <td class="py-3 pr-4 text-sm text-gray-500">${u.email||'-'}</td>
+      <td class="py-3 pr-4 text-sm text-gray-500">${u.nis||'-'}</td>
+      <td class="py-3 pr-4"><span class="px-2 py-0.5 rounded-full text-xs font-medium ${roleColors[u.role]||'bg-gray-50 text-gray-600'}">${roleMap[u.role]||u.role}</span></td>
+      <td class="py-3 pr-4 text-sm text-gray-500">${u.class_name||'-'}</td>
+      <td class="py-3 pr-4"><span class="px-2 py-0.5 rounded-full text-xs font-medium ${statusBadge(u.status)}"><i class="fas fa-circle ${u.status === 'active' ? 'text-green-500' : 'text-red-500'} mr-1" style="font-size:6px;vertical-align:middle"></i>${statusText(u.status)}</span></td>
+      <td class="py-3 pr-4"><div class="flex gap-1"><button onclick="editUser('${u.id}')" class="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition"><i class="fas fa-edit"></i></button><button onclick="if(confirm('Nonaktifkan ${u.name}?'))deleteUser('${u.id}')" class="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition"><i class="fas fa-ban"></i></button></div></td>
+    </tr>`).join('');
+    renderPagination('users', total, usersPage);
+  } catch(e) {}
+}
+
+function renderPagination(prefix, total, page) {
+  const perPage = 20;
+  const pages = Math.ceil(total / perPage) || 1;
+  const start = Math.min(((page-1)*perPage)+1, total);
+  const end = Math.min(page*perPage, total);
+  document.getElementById(`${prefix}Info`).textContent = total > 0 ? `Menampilkan ${start}-${end} dari ${total} data` : '0 data';
+  const container = document.getElementById(`${prefix}PageButtons`);
+  if (pages <= 1) { container.innerHTML = ''; return; }
+  let html = '';
+  if (page > 1) html += `<button onclick="changePage('${prefix}',${page-1})" class="px-2 py-1 text-xs rounded border border-gray-200 hover:bg-gray-50"><i class="fas fa-chevron-left"></i></button>`;
+  for (let i = Math.max(1,page-2); i <= Math.min(pages,page+2); i++) {
+    html += `<button onclick="changePage('${prefix}',${i})" class="px-3 py-1 text-xs rounded ${i===page?'bg-blue-600 text-white':'border border-gray-200 hover:bg-gray-50'}">${i}</button>`;
+  }
+  if (page < pages) html += `<button onclick="changePage('${prefix}',${page+1})" class="px-2 py-1 text-xs rounded border border-gray-200 hover:bg-gray-50"><i class="fas fa-chevron-right"></i></button>`;
+  container.innerHTML = html;
+}
+
+function changePage(prefix, page) {
+  if (prefix === 'users') { usersPage = page; loadUsers(); }
+  if (prefix === 'audit') { auditPage = page; loadAudit(); }
+}
+
+async function loadClasses() {
+  try {
+    const res = await api('/classes');
+    const rows = res.data || [];
+    ['classFilter', 'formClass', 'reportClassFilter'].forEach(id => {
+      const sel = document.getElementById(id);
+      if (!sel) return;
+      const val = sel.value;
+      sel.innerHTML = '<option value="">Semua Kelas</option>' + rows.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      sel.value = val;
+    });
+    const tbody = document.getElementById('classesTableBody');
+    if (tbody) {
+      if (!rows.length) { tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-gray-400 text-sm">Belum ada kelas</td></tr>'; return; }
+      tbody.innerHTML = rows.map(c => `<tr class="border-b border-gray-50">
+        <td class="py-3 pr-4 font-medium">${c.name}</td>
+        <td class="py-3 pr-4 text-sm text-gray-500">${c.major||'-'}</td>
+        <td class="py-3 pr-4 text-sm text-gray-500">${c.student_count||0} siswa</td>
+        <td class="py-3 pr-4 text-sm text-gray-500">${c.homeroom_teacher_name||'-'}</td>
+        <td class="py-3 pr-4"><button onclick="deleteClass('${c.id}','${c.name}')" class="text-red-400 hover:text-red-600 text-sm"><i class="fas fa-trash"></i></button></td>
+      </tr>`).join('');
+    }
+  } catch(e) {}
+}
+
+function openAddUserModal() {
+  currentUserId = null;
+  document.getElementById('userModalTitle').textContent = 'Tambah Pengguna';
+  document.getElementById('formFullName').value = '';
+  document.getElementById('formEmail').value = '';
+  document.getElementById('formNis').value = '';
+  document.getElementById('formRole').value = 'student';
+  document.getElementById('formPassword').value = '';
+  document.getElementById('passwordHint').classList.add('hidden');
+  loadClasses();
+  openModal('userModal');
+}
+
+async function editUser(id) {
+  currentUserId = id;
+  document.getElementById('userModalTitle').textContent = 'Edit Pengguna';
+  document.getElementById('passwordHint').classList.remove('hidden');
+  try {
+    const res = await api(`/users/${id}`);
+    const u = res.data || {};
+    document.getElementById('formFullName').value = u.name||'';
+    document.getElementById('formEmail').value = u.email||'';
+    document.getElementById('formNis').value = u.nis||'';
+    document.getElementById('formRole').value = u.role||'student';
+    document.getElementById('formPassword').value = '';
+    await loadClasses();
+    document.getElementById('formClass').value = u.class_id||'';
+    openModal('userModal');
+  } catch(e) { showToast('Gagal memuat data pengguna', 'error'); }
+}
+
+async function saveUser() {
+  const payload = {
+    name: document.getElementById('formFullName').value.trim(),
+    email: document.getElementById('formEmail').value.trim(),
+    nis: document.getElementById('formNis').value.trim() || null,
+    role: document.getElementById('formRole').value,
+    class_id: document.getElementById('formClass').value || null
+  };
+  if (!payload.name || !payload.email) { showToast('Nama dan email wajib diisi', 'error'); return; }
+  const pass = document.getElementById('formPassword').value;
+  if (pass) payload.password = pass;
+  try {
+    if (currentUserId) {
+      await api(`/users/${currentUserId}`, { method: 'PUT', body: JSON.stringify(payload) });
+      showToast('Pengguna berhasil diperbarui');
+    } else {
+      if (!pass) { showToast('Password wajib diisi untuk pengguna baru', 'error'); return; }
+      await api('/users', { method: 'POST', body: JSON.stringify(payload) });
+      showToast('Pengguna berhasil ditambahkan');
+    }
+    closeModal('userModal');
+    loadUsers();
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+async function deleteUser(id) {
+  try {
+    await api(`/users/${id}`, { method: 'DELETE' });
+    showToast('Pengguna berhasil dinonaktifkan');
+    loadUsers();
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+async function exportUsers() {
+  try {
+    const res = await api('/users?limit=10000');
+    const rows = res.data || [];
+    const csv = ['name,email,nis,role,class_name', ...rows.map(r => `"${r.name||''}","${r.email||''}","${r.nis||''}","${r.role||''}","${r.class_name||''}"`)].join('\n');
+    downloadCsv(csv, `users-${new Date().toISOString().slice(0,10)}.csv`);
+    showToast('Data berhasil diexport');
+  } catch(e) { showToast('Gagal export data', 'error'); }
+}
+
+function openBulkImport() {
+  importData = null;
+  document.getElementById('importPreview').classList.add('hidden');
+  document.getElementById('importResult').classList.add('hidden');
+  document.getElementById('importSubmitBtn').disabled = true;
+  document.getElementById('fileInput').value = '';
+  openModal('importModal');
+}
+
+const dropZone = document.getElementById('dropZone');
+if (dropZone) {
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag-over'); if(e.dataTransfer.files.length) { document.getElementById('fileInput').files = e.dataTransfer.files; handleFileSelect(); } });
+  document.getElementById('fileInput').addEventListener('change', handleFileSelect);
+}
+
+function handleFileSelect() {
+  const file = document.getElementById('fileInput').files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    try {
+      importData = JSON.parse(ev.target.result);
+      if (!Array.isArray(importData)) importData = [importData];
+      document.getElementById('importFileInfo').textContent = `File: ${file.name} (${(file.size/1024).toFixed(1)} KB) - ${importData.length} data`;
+      document.getElementById('importPreview').classList.remove('hidden');
+      document.getElementById('importSubmitBtn').disabled = false;
+    } catch(err) { showToast('Gagal membaca file: ' + err.message, 'error'); }
+  };
+  reader.readAsText(file);
+}
+
+async function submitImport() {
+  if (!importData || !importData.length) { showToast('Tidak ada data untuk diimport', 'error'); return; }
+  document.getElementById('importSubmitBtn').disabled = true;
+  document.getElementById('importSubmitBtn').innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Mengimport...';
+  try {
+    const result = await api('/users/bulk-import', { method: 'POST', body: JSON.stringify({ users: importData }) });
+    const div = document.getElementById('importResult');
+    div.className = 'p-3 rounded-lg text-sm bg-green-50 text-green-700 border border-green-200';
+    div.innerHTML = `<i class="fas fa-check-circle mr-1"></i>${result.message || 'Import berhasil'}`;
+    div.classList.remove('hidden');
+    loadUsers();
+  } catch(e) {
+    document.getElementById('importResult').className = 'p-3 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200';
+    document.getElementById('importResult').innerHTML = `<i class="fas fa-exclamation-circle mr-1"></i>${e.message}`;
+    document.getElementById('importResult').classList.remove('hidden');
+  }
+  document.getElementById('importSubmitBtn').disabled = false;
+  document.getElementById('importSubmitBtn').innerHTML = '<i class="fas fa-upload mr-1"></i>Import';
+}
+
+/* === CONFIG === */
+async function loadConfig() {
+  loadSchool();
+  loadClasses();
+  try {
+    const [cfgRes, scheduleRes, securityRes] = await Promise.all([
+      api('/config'),
+      api('/config/schedule'),
+      api('/config/security')
+    ]);
+    const cfgs = cfgRes.data || [];
+    const cfgMap = {};
+    cfgs.forEach(c => { cfgMap[c.config_key] = c.config_value; });
+
+    const schedule = scheduleRes.data || {};
+    document.getElementById('checkinStart').value = schedule.check_in_start || '06:30';
+    document.getElementById('checkinEnd').value = schedule.check_in_end || '08:00';
+    document.getElementById('checkoutStart').value = schedule.check_out_start || '15:00';
+    document.getElementById('checkoutEnd').value = schedule.check_out_end || '17:00';
+    document.getElementById('lateThreshold').value = schedule.late_threshold_minutes || '30';
+
+    document.getElementById('faceThreshold').value = cfgMap.fr_threshold || 95;
+    document.getElementById('faceThresholdLabel').textContent = cfgMap.fr_threshold || 95;
+    document.getElementById('gpsAccuracy').value = cfgMap.gps_accuracy_min || 20;
+    document.getElementById('maxLoginAttempts').value = cfgMap.max_login_attempts || 5;
+    document.getElementById('sessionTimeout').value = cfgMap.session_timeout_minutes || 30;
+
+    initGeofenceMap();
+  } catch(e) {}
+}
+
+function initGeofenceMap() {
+  const lat = parseFloat(document.getElementById('geoLat').value) || -6.2000;
+  const lng = parseFloat(document.getElementById('geoLng').value) || 106.8166;
+  const radius = parseInt(document.getElementById('radiusSlider').value) || 100;
+  if (!geofenceMap) {
+    geofenceMap = L.map('geofenceMap').setView([lat, lng], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '\u00a9 OSM' }).addTo(geofenceMap);
+    geofenceMap.on('click', e => {
+      document.getElementById('geoLat').value = e.latlng.lat.toFixed(6);
+      document.getElementById('geoLng').value = e.latlng.lng.toFixed(6);
+      updateGeofenceMarker(e.latlng.lat, e.latlng.lng, parseInt(document.getElementById('radiusSlider').value));
+    });
+  }
+  updateGeofenceMarker(lat, lng, radius);
+  setTimeout(() => geofenceMap.invalidateSize(), 300);
+}
+
+function updateGeofenceMarker(lat, lng, radius) {
+  if (!geofenceMap) return;
+  if (geofenceMarker) geofenceMap.removeLayer(geofenceMarker);
+  if (geofenceCircle) geofenceMap.removeLayer(geofenceCircle);
+  geofenceMarker = L.marker([lat, lng], { draggable: true }).addTo(geofenceMap);
+  geofenceMarker.on('dragend', e => {
+    const pos = e.target.getLatLng();
+    document.getElementById('geoLat').value = pos.lat.toFixed(6);
+    document.getElementById('geoLng').value = pos.lng.toFixed(6);
+    updateGeofenceMarker(pos.lat, pos.lng, parseInt(document.getElementById('radiusSlider').value));
+  });
+  geofenceCircle = L.circle([lat, lng], { radius, color: '#3b82f6', fillColor: '#3b82f6', fillOpacity: 0.1, weight: 2 }).addTo(geofenceMap);
+  geofenceMap.setView([lat, lng]);
+}
+
+function updateRadius(val) {
+  document.getElementById('radiusValue').textContent = val;
+  const lat = parseFloat(document.getElementById('geoLat').value);
+  const lng = parseFloat(document.getElementById('geoLng').value);
+  if (lat && lng) updateGeofenceMarker(lat, lng, parseInt(val));
+}
+
+async function saveGeofence() {
+  try {
+    await api('/config/geofence', { method: 'PUT', body: JSON.stringify({
+      lat: parseFloat(document.getElementById('geoLat').value),
+      lon: parseFloat(document.getElementById('geoLng').value),
+      radius: parseInt(document.getElementById('radiusSlider').value)
+    })});
+    showToast('Geofence berhasil disimpan');
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+async function saveSchedule() {
+  try {
+    await api('/config/schedule', { method: 'PUT', body: JSON.stringify({
+      check_in_start: document.getElementById('checkinStart').value,
+      check_in_end: document.getElementById('checkinEnd').value,
+      check_out_start: document.getElementById('checkoutStart').value,
+      check_out_end: document.getElementById('checkoutEnd').value,
+      late_threshold_minutes: parseInt(document.getElementById('lateThreshold').value) || 30
+    })});
+    showToast('Jadwal berhasil disimpan');
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+async function saveSchool() {
+  try {
+    const res = await api('/schools');
+    const schools = res.data || [];
+    const school = schools[0];
+    if (!school) { showToast('Data sekolah tidak ditemukan', 'error'); return; }
+    await api(`/schools/${school.id}`, { method: 'PUT', body: JSON.stringify({
+      name: document.getElementById('schoolNameInput').value,
+      address: document.getElementById('schoolAddress').value
+    })});
+    document.getElementById('schoolName').textContent = document.getElementById('schoolNameInput').value;
+    showToast('Informasi sekolah berhasil disimpan');
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+async function saveConfig() {
+  try {
+    const configs = {
+      fr_threshold: String(parseInt(document.getElementById('faceThreshold').value)),
+      gps_accuracy_min: String(parseInt(document.getElementById('gpsAccuracy').value) || 20),
+      max_login_attempts: String(parseInt(document.getElementById('maxLoginAttempts').value) || 5),
+      session_timeout_minutes: String(parseInt(document.getElementById('sessionTimeout').value) || 30)
+    };
+    await api('/config', { method: 'PUT', body: JSON.stringify({ configs }) });
+    showToast('Konfigurasi berhasil disimpan');
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+async function createClass() {
+  const name = document.getElementById('newClassName').value.trim();
+  if (!name) { showToast('Nama kelas wajib diisi', 'error'); return; }
+  try {
+    await api('/classes', { method: 'POST', body: JSON.stringify({ name }) });
+    document.getElementById('newClassName').value = '';
+    showToast('Kelas berhasil ditambahkan');
+    loadClasses();
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+async function deleteClass(id, name) {
+  if (!confirm(`Hapus kelas ${name}?`)) return;
+  try {
+    await api(`/classes/${id}`, { method: 'DELETE' });
+    showToast('Kelas berhasil dihapus');
+    loadClasses();
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+/* === REPORTS === */
+function initReports() {
+  const now = new Date();
+  const m = document.getElementById('reportMonth');
+  if (!m.children.length) {
+    const months = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+    months.forEach((n,i) => { const o = document.createElement('option'); o.value = i+1; o.textContent = n; m.appendChild(o); });
+    m.value = now.getMonth() + 1;
+  }
+  const y = document.getElementById('reportYear');
+  if (!y.children.length) {
+    for (let yr = now.getFullYear() - 2; yr <= now.getFullYear() + 1; yr++) { const o = document.createElement('option'); o.value = yr; o.textContent = yr; y.appendChild(o); }
+    y.value = now.getFullYear();
+  }
+  document.getElementById('reportDate').value = now.toISOString().slice(0,10);
+  const mf = document.getElementById('reportMonthFilter');
+  if (!mf.value) mf.value = now.toISOString().slice(0,7);
+  loadClasses();
+  loadDailyReport();
+  loadSummaryReport();
+}
+
+async function loadDailyReport() {
+  const date = document.getElementById('reportDate').value;
+  if (!date) return;
+  try {
+    const res = await api(`/reports/daily?date=${date}`);
+    const report = res.data || {};
+    const hadir = report.hadir || 0;
+    const terlambat = report.terlambat || 0;
+    const total = report.total_students || 0;
+    document.getElementById('dailyHadir').textContent = hadir;
+    document.getElementById('dailyTerlambat').textContent = terlambat;
+    document.getElementById('dailyTotal').textContent = total;
+    document.getElementById('dailyPct').textContent = total > 0 ? Math.round(((hadir + terlambat) / total) * 100) + '%' : '0%';
+  } catch(e) {}
+}
+
+async function loadMonthlyReport() {
+  const month = document.getElementById('reportMonth').value;
+  const year = document.getElementById('reportYear').value;
+  try {
+    const res = await api(`/reports/monthly?month=${month}&year=${year}`);
+    const rows = res.data || [];
+    const tbody = document.getElementById('monthlyReportBody');
+    if (!rows.length) { tbody.innerHTML = '<tr><td colspan="4" class="text-center py-8 text-gray-400 text-sm">Tidak ada data untuk bulan ini</td></tr>'; return; }
+    tbody.innerHTML = rows.map(r => `<tr class="border-b border-gray-50">
+      <td class="py-3 pr-4 font-medium">${r.date||'-'}</td>
+      <td class="py-3 pr-4 text-green-600 font-medium">${r.checkins||0}</td>
+      <td class="py-3 pr-4 text-orange-600 font-medium">${r.terlambat||0}</td>
+      <td class="py-3 pr-4 text-sm text-gray-500">${r.avg_distance||'-'}</td>
+    </tr>`).join('');
+  } catch(e) {}
+}
+
+async function loadSummaryReport() {
+  try {
+    const res = await api('/reports/summary');
+    const rows = res.data || [];
+    const tbody = document.getElementById('summaryReportBody');
+    if (!rows.length) { tbody.innerHTML = '<tr><td colspan="7" class="text-center py-8 text-gray-400 text-sm">Tidak ada data</td></tr>'; return; }
+    tbody.innerHTML = rows.map(r => `<tr class="border-b border-gray-50">
+      <td class="py-3 pr-4 text-sm text-gray-500">${r.nis||'-'}</td>
+      <td class="py-3 pr-4 font-medium">${r.name||'-'}</td>
+      <td class="py-3 pr-4 text-sm text-gray-500">${r.class_name||'-'}</td>
+      <td class="py-3 pr-4"><span class="px-2 py-0.5 rounded-full text-xs font-medium ${r.status === 'hadir' ? 'text-green-600 bg-green-50' : r.status === 'terlambat' ? 'text-orange-600 bg-orange-50' : 'text-gray-400 bg-gray-50'}">${r.status||'Belum absen'}</span></td>
+      <td class="py-3 pr-4 text-sm text-gray-500">${r.checkin_time ? r.checkin_time.substring(0,5) : '-'}</td>
+      <td class="py-3 pr-4 text-sm text-gray-500">${r.checkout_time ? r.checkout_time.substring(0,5) : '-'}</td>
+      <td class="py-3 pr-4 text-sm text-gray-500">${r.distance ? Math.round(r.distance) : '-'}</td>
+    </tr>`).join('');
+  } catch(e) {}
+}
+
+async function exportReport() {
+  const month = document.getElementById('reportMonth').value;
+  const year = document.getElementById('reportYear').value;
+  try {
+    const resp = await fetch(`${API}/reports/export?month=${month}&year=${year}&format=csv`, { headers: getHeaders() });
+    if (!resp.ok) throw new Error('Gagal export');
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = `report-${month}-${year}.csv`; a.click();
+    URL.revokeObjectURL(url);
+    showToast('Laporan berhasil diexport');
+  } catch(e) { showToast('Gagal export laporan', 'error'); }
+}
+
+/* === AUDIT === */
+async function loadAudit() {
+  const action = document.getElementById('auditSearch').value;
+  const dateFrom = document.getElementById('auditDateFrom').value;
+  const dateTo = document.getElementById('auditDateTo').value;
+  const params = new URLSearchParams({ page: auditPage, limit: 30 });
+  if (action) params.set('action', action);
+  if (dateFrom) params.set('start_date', dateFrom);
+  if (dateTo) params.set('end_date', dateTo);
+
+  try {
+    const res = await api(`/audit?${params}`);
+    const rows = res.data || [];
+    const total = res.total || rows.length;
+    const tbody = document.getElementById('auditTableBody');
+    if (!rows.length) { tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-gray-400 text-sm">Tidak ada data audit</td></tr>'; return; }
+    const actionColors = {
+      LOGIN_SUCCESS: 'bg-blue-50 text-blue-600', LOGOUT: 'bg-gray-50 text-gray-600',
+      CHECK_IN: 'bg-green-50 text-green-600', CHECK_OUT: 'bg-purple-50 text-purple-600',
+      LOGIN_LOCKED: 'bg-red-50 text-red-600', CORRECTION_REQUEST: 'bg-yellow-50 text-yellow-600',
+      CORRECTION_REVIEW: 'bg-orange-50 text-orange-600', CHANGE_PASSWORD: 'bg-indigo-50 text-indigo-600'
+    };
+    tbody.innerHTML = rows.map(r => `<tr class="border-b border-gray-50 hover:bg-gray-50 transition">
+      <td class="py-3 pr-4 text-xs text-gray-500">${r.created_at ? new Date(r.created_at).toLocaleString('id-ID') : '-'}</td>
+      <td class="py-3 pr-4 text-sm font-medium">${r.user_name||'-'}</td>
+      <td class="py-3 pr-4"><span class="px-2 py-0.5 rounded-full text-xs font-medium ${actionColors[r.action]||'bg-gray-50 text-gray-600'}">${r.action||'-'}</span></td>
+      <td class="py-3 pr-4 text-sm text-gray-500 max-w-xs truncate">${typeof r.details === 'object' ? JSON.stringify(r.details) : (r.details||'-')}</td>
+      <td class="py-3 pr-4 text-xs text-gray-400 font-mono">${r.ip||'-'}</td>
+    </tr>`).join('');
+    renderPagination('audit', total, auditPage);
+  } catch(e) {}
+}
+
+async function exportAudit() {
+  try {
+    const resp = await fetch(`${API}/audit/export`, { headers: getHeaders() });
+    if (!resp.ok) throw new Error('Gagal export');
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = `audit-${new Date().toISOString().slice(0,10)}.csv`; a.click();
+    URL.revokeObjectURL(url);
+    showToast('Audit trail berhasil diexport');
+  } catch(e) { showToast('Gagal export audit', 'error'); }
+}
+
+function downloadCsv(csv, filename) {
+  const blob = new Blob(['\uFEFF'+csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
+
+document.addEventListener('DOMContentLoaded', initApp);
+</script>
+</body>
+</html>

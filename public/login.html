@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login - SATS Absensi Siswa</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+</head>
+<body class="bg-gradient-to-br from-indigo-900 via-indigo-800 to-slate-900 min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-md">
+    <div class="text-center mb-8">
+      <div class="inline-flex bg-white/10 backdrop-blur-sm p-4 rounded-2xl shadow-2xl mb-4">
+        <i class="fa-solid fa-graduation-cap text-5xl text-indigo-200"></i>
+      </div>
+      <h1 class="text-3xl font-bold text-white">SATS</h1>
+      <p class="text-indigo-200/80 text-sm mt-1">Student Attendance & Tracking System</p>
+    </div>
+
+    <div class="bg-white rounded-2xl shadow-2xl p-8">
+      <h2 class="text-xl font-bold text-slate-800 mb-1">Selamat Datang</h2>
+      <p class="text-sm text-slate-400 mb-6">Masuk menggunakan akun Anda</p>
+
+      <div id="error-box" class="hidden bg-rose-50 border border-rose-200 text-rose-700 px-4 py-3 rounded-xl text-sm mb-4 flex items-center gap-2">
+        <i class="fa-solid fa-circle-exclamation"></i>
+        <span id="error-message">Error</span>
+      </div>
+
+      <form id="login-form" class="space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-500 uppercase mb-1.5">Email / NIS</label>
+          <div class="relative">
+            <i class="fa-solid fa-user absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+            <input type="text" id="username" placeholder="admin@sats.id / S001" required class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-500 uppercase mb-1.5">Password</label>
+          <div class="relative">
+            <i class="fa-solid fa-lock absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
+            <input type="password" id="password" placeholder="••••••••" required class="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent">
+            <button type="button" onclick="togglePassword()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+              <i class="fa-solid fa-eye" id="eye-icon"></i>
+            </button>
+          </div>
+        </div>
+        <button type="submit" id="login-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg shadow-indigo-200">
+          <i class="fa-solid fa-right-to-bracket"></i>
+          <span>Masuk</span>
+        </button>
+      </form>
+
+      <div class="mt-6 pt-6 border-t border-slate-100">
+        <p class="text-xs text-slate-400 font-semibold mb-3 text-center">AKUN DEMO</p>
+        <div class="grid grid-cols-3 gap-2 text-xs">
+          <div class="bg-indigo-50 rounded-xl p-2.5 text-center cursor-pointer hover:bg-indigo-100 transition-colors" onclick="fillCredentials('admin@sats.id', 'Admin@123')">
+            <div class="font-bold text-indigo-700">Admin</div>
+            <div class="text-indigo-400/70">Super User</div>
+          </div>
+          <div class="bg-emerald-50 rounded-xl p-2.5 text-center cursor-pointer hover:bg-emerald-100 transition-colors" onclick="fillCredentials('S001', 'Siswa@123')">
+            <div class="font-bold text-emerald-700">Siswa</div>
+            <div class="text-emerald-400/70">Ahmad Dani</div>
+          </div>
+          <div class="bg-amber-50 rounded-xl p-2.5 text-center cursor-pointer hover:bg-amber-100 transition-colors" onclick="fillCredentials('T001', 'Guru@123')">
+            <div class="font-bold text-amber-700">Guru</div>
+            <div class="text-amber-400/70">Wali Kelas</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function togglePassword() {
+      const pwd = document.getElementById('password');
+      const icon = document.getElementById('eye-icon');
+      if (pwd.type === 'password') { pwd.type = 'text'; icon.className = 'fa-solid fa-eye-slash'; }
+      else { pwd.type = 'password'; icon.className = 'fa-solid fa-eye'; }
+    }
+
+    function fillCredentials(username, password) {
+      document.getElementById('username').value = username;
+      document.getElementById('password').value = password;
+    }
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('login-btn');
+      const errorBox = document.getElementById('error-box');
+      const errorMsg = document.getElementById('error-message');
+
+      btn.disabled = true;
+      btn.innerHTML = '<i class="fa-solid fa-circle-notch animate-spin"></i> Memproses...';
+      errorBox.classList.add('hidden');
+
+      try {
+        const response = await fetch('/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: document.getElementById('username').value,
+            password: document.getElementById('password').value,
+            deviceId: 'web-' + Math.random().toString(36).substr(2, 9),
+            browser: navigator.userAgent
+          })
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+          localStorage.setItem('token', result.data.accessToken);
+          localStorage.setItem('refreshToken', result.data.refreshToken);
+          localStorage.setItem('user', JSON.stringify(result.data.user));
+
+          const role = result.data.user.role;
+          if (role === 'student') window.location.href = '/siswa/index.html';
+          else if (role === 'teacher') window.location.href = '/guru/index.html';
+          else if (role === 'super_admin' || role === 'school_admin') window.location.href = '/admin/index.html';
+          else window.location.href = '/';
+        } else {
+          errorMsg.textContent = result.message || 'Login gagal';
+          errorBox.classList.remove('hidden');
+        }
+      } catch (err) {
+        errorMsg.textContent = 'Koneksi ke server gagal. Periksa jaringan Anda.';
+        errorBox.classList.remove('hidden');
+      }
+
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-right-to-bracket"></i> <span>Masuk</span>';
+    });
+  </script>
+</body>
+</html>
